@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { SpellName } from "@/components/SpellName";
 import { savePreparedSpells, type PrepareResult } from "../spell-actions";
 
 const idle: PrepareResult = { error: null, at: 0 };
@@ -124,8 +125,8 @@ export function PreparedSpells({ id, levels, canEdit }: { id: string; levels: Pr
                   {Array.from({ length: l.slots }, (_, i) => {
                     const cur = l.current[i];
                     return cur ? (
-                      <li key={i} className="rounded-full border border-line-2 px-2.5 py-0.5 text-sm">
-                        {cur.name}
+                      <li key={i}>
+                        <SpellName spellKey={cur.key} name={cur.name} />
                       </li>
                     ) : (
                       <li key={i} className="rounded-full border border-dashed border-line-2 px-2.5 py-0.5 text-sm text-subtle">

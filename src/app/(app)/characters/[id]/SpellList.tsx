@@ -1,3 +1,5 @@
+import { SpellName } from "@/components/SpellName";
+
 export type SpellListLevel = {
   level: number;
   /** "1st", "2nd", ... */
@@ -22,8 +24,8 @@ export function SpellList({ title, levels }: { title: string; levels: SpellListL
             <span className={levelLabel}>{l.label} level</span>
             <ul className="flex flex-wrap gap-1.5">
               {l.spells.map((s) => (
-                <li key={s.key} className={`${chip} border-line-2`}>
-                  {s.name}
+                <li key={s.key}>
+                  <SpellName spellKey={s.key} name={s.name} />
                 </li>
               ))}
             </ul>

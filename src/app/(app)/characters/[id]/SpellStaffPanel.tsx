@@ -54,7 +54,8 @@ export function SpellStaffPanel({
   // Show every slot that can be used or still holds a spell.
   const slots: StaffSlotView[] = STAFF_SLOTS.filter((n) => n <= capacity || states.some((s) => s.slot === n && s.spell)).map((n) => {
     const s = states.find((x) => x.slot === n)!;
-    return { slot: n, spellName: s.spell ? spell(s.spell)?.name ?? s.spell : null, usable: n <= capacity };
+    const known = s.spell ? spell(s.spell) : undefined;
+    return { slot: n, spellName: s.spell ? known?.name ?? s.spell : null, spellKey: known?.key ?? null, usable: n <= capacity };
   });
   const focusOptions: FocusOption[] = items
     .filter((i) => staff || i.catalogKey === STAFF_CATALOG_KEY)

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { SpellName } from "@/components/SpellName";
 import { STAFF_NOTE_MAX } from "@/lib/rules/staff";
 import { loadStoredSpell, releaseStoredSpell, setSpellFocus, voidStoredSpell, type StaffResult } from "../staff-actions";
 
@@ -10,6 +11,8 @@ export type StaffSlotView = {
   slot: number;
   /** Spell name while loaded, null when empty. */
   spellName: string | null;
+  /** Spell key while loaded and on the house lists, so the name opens the spell text. */
+  spellKey: string | null;
   /** False when the slot is past what Intelligence allows (WW p. 7). */
   usable: boolean;
 };
@@ -72,7 +75,15 @@ function Slot({
         <span className="flex flex-col">
           <span className="text-xs font-semibold uppercase tracking-[0.12em] text-subtle">Slot {slot.slot}</span>
           {loaded ? (
-            <span className="text-[15px] font-semibold text-lime">{slot.spellName}</span>
+            slot.spellKey ? (
+              <SpellName
+                spellKey={slot.spellKey}
+                name={slot.spellName!}
+                className="cursor-pointer self-start text-left text-[15px] font-semibold text-lime underline-offset-4 hover:underline"
+              />
+            ) : (
+              <span className="text-[15px] font-semibold text-lime">{slot.spellName}</span>
+            )
           ) : (
             <span className="text-[15px] text-muted">Empty: recast to load</span>
           )}

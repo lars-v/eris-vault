@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useOptimistic, useState } from "react";
+import { SpellName } from "@/components/SpellName";
 import { setSpellbookEntry } from "../spell-actions";
 import { chip, levelLabel, type SpellListLevel } from "./SpellList";
 
@@ -103,8 +104,8 @@ export function Spellbook({
             <span className={levelLabel}>{l.label} level</span>
             <ul className="flex flex-wrap gap-1.5">
               {l.spells.map((s) => (
-                <li key={s.key} className={`${chip} border-line-2`}>
-                  {s.name}
+                <li key={s.key}>
+                  <SpellName spellKey={s.key} name={s.name} />
                 </li>
               ))}
             </ul>

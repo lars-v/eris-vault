@@ -77,6 +77,7 @@ export function SpellsPanel({
           ? "A magic-user prepares spells from their spellbook, and can add or remove spells at any time (table ruling, 25 Nov 2026). Spells per day still follow WW p. 7."
           : "Every cleric has every spell on the cleric list (table ruling, 16 Nov 2026). Spells per day still follow WW pp. 5 and 8."}
       </p>
+      <p className="text-sm text-muted">Tap a spell name to read it in Men &amp; Magic (pp. 23-34) with the house notes from WW (pp. 25-31).</p>
       {cls === "cleric" && level === 1 && (
         <p className="text-sm text-muted">
           {castable.length === 0

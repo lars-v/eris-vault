@@ -186,6 +186,14 @@ export const RULING_EXAMPLES: Record<string, RulingExample[]> = {
     { answer: "Jay hands out each new character's magic item; the vault doesn't need a list.", basis: NOW },
     { answer: "Use the magic items in Monsters & Treasure. The player picks one and Jay approves it." },
   ],
+  "spell-text-missing": [
+    { answer: "Here are the pages. (Paste or summarize them, and Lars adds the text.)" },
+    { answer: "Players ask Jay at the table; the vault shows only what WW says.", basis: NOW },
+  ],
+  "create-food-and-drink": [
+    { answer: "It does both: food as Create Food and water as Create Water, in one spell.", basis: "Men & Magic pp. 33-34" },
+    { answer: "It works as Create Food only.", basis: "Men & Magic p. 34" },
+  ],
   "staff-int-drop": [
     { answer: "The extra stored spell is lost at once." },
     { answer: "The stored spell stays until it is released, but no new spell can be loaded past the limit.", basis: NOW },
