@@ -55,7 +55,7 @@ export async function listCharacters() {
     )
     .where(isNull(characters.deletedAt))
     .orderBy(asc(characters.name));
-  // What armor class needs from each character's gear (WW p. 17).
+  // What armor class needs from each character's gear (WW pp. 17, 19).
   const gear = rows.length
     ? await db
         .select({

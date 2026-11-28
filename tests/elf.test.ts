@@ -67,14 +67,14 @@ describe("racial features as printed", () => {
   it("gives humans none beyond their class", () => {
     expect(raceFeatures("human")).toEqual([]);
   });
-  it("lists the elf's two classes with their caps and its eye for secret doors (WW pp. 10, 37)", () => {
+  it("lists the elf's two classes with their caps and its eye for secret doors (WW pp. 10, 60)", () => {
     const text = raceFeatures("elf").map((f) => f.text).join(" ");
     expect(text).toMatch(/fighting-man up to 7th level and magic-user up to 9th level/);
     expect(text).toMatch(/secret doors and passages on 1-4 in 6/);
     expect(text).toMatch(/2 in 6 just passing within 10 feet/);
     expect(text).toMatch(/No sight in the dark/);
   });
-  it("lists the dwarf's stonework, traps and gems (WW pp. 9, 37; Men & Magic p. 7)", () => {
+  it("lists the dwarf's stonework, traps and gems (WW pp. 9, 60; Men & Magic p. 7)", () => {
     const f = raceFeatures("dwarf");
     expect(f[0].text).toBe("One class: fighting-man up to 10th level.");
     const text = f.map((x) => x.text).join(" ");

@@ -1,16 +1,16 @@
-import { SpellName } from "@/components/SpellName";
+import { SpellName, type SpellMarks } from "@/components/SpellName";
 
 export type SpellListLevel = {
   level: number;
   /** "1st", "2nd", ... */
   label: string;
-  spells: { key: string; name: string }[];
+  spells: ({ key: string; name: string } & SpellMarks)[];
 };
 
 export const levelLabel = "text-xs font-semibold uppercase tracking-[0.12em] text-subtle";
 export const chip = "rounded-full border px-2.5 py-0.5 text-sm";
 
-/** The whole class spell list (WW p. 26), read-only. Clerics have every spell on it (ruling cleric-all-spells). */
+/** The whole class spell list (WW pp. 28-29), read-only. Clerics have every spell on it (ruling cleric-all-spells). */
 export function SpellList({ title, levels }: { title: string; levels: SpellListLevel[] }) {
   const total = levels.reduce((n, l) => n + l.spells.length, 0);
   return (
@@ -25,7 +25,7 @@ export function SpellList({ title, levels }: { title: string; levels: SpellListL
             <ul className="flex flex-wrap gap-1.5">
               {l.spells.map((s) => (
                 <li key={s.key}>
-                  <SpellName spellKey={s.key} name={s.name} />
+                  <SpellName spellKey={s.key} name={s.name} greyhawk={s.greyhawk} reversed={s.reversed} />
                 </li>
               ))}
             </ul>

@@ -8,6 +8,7 @@ import { characterClasses, characters, hitDice, rolls } from "@/db/schema";
 import { writeAudit } from "@/lib/audit";
 import { can } from "@/lib/roles";
 import { ABILITIES } from "@/lib/rules/abilities";
+import { applyDrain, isDrainable, type DrainChange } from "@/lib/rules/energy-drain";
 import { CLASS_NAMES, levelRow, xpBelowRolledLevel } from "@/lib/rules/advancement";
 import { awardTooBig } from "@/lib/rules/levelup";
 import {
@@ -116,6 +117,32 @@ async function changeHitPointsImpl(formData: FormData) {
   if (result) {
     await audit(viewer, "character.hp_changed", id, { class: result.cls, hpCurrent: result.from }, { class: result.cls, hpCurrent: result.to, ...change });
   }
+  refresh(id);
+}
+
+/** Energy drain (WW p. 56): points of Strength or Constitution drained or recovered, kept beside the score. */
+async function changeDrainImpl(formData: FormData) {
+  const viewer = await requireUser();
+  const id = str(formData, "id");
+  const ability = str(formData, "ability");
+  if (!isDrainable(ability)) throw new Error("Only Strength and Constitution are drained (WW p. 56).");
+  const change: DrainChange = { ability, mode: str(formData, "mode") as DrainChange["mode"], amount: num(formData, "amount") };
+  const column = ability === "str" ? "strDrained" : "conDrained";
+  const result = await db.transaction(async (tx) => {
+    const c = await lockCharacter(tx, id);
+    if (!can.editPlayState(viewer, c)) throw new Error("Only the player or Jay can record energy drain on this character.");
+    if (!playStateOpen(c.status, can.approve(viewer))) {
+      throw new Error(
+        can.approve(viewer) ? "Energy drain is recorded once the character is submitted." : "You can record energy drain once Jay approves the character.",
+      );
+    }
+    const before = c[column];
+    const next = applyDrain(c[ability], before, change);
+    if (typeof next === "string") throw new Error(next);
+    await tx.update(characters).set({ [column]: next, updatedAt: new Date() }).where(eq(characters.id, id));
+    return { from: before, to: next };
+  });
+  await audit(viewer, "character.drain_changed", id, { ability, drained: result.from }, { ability, drained: result.to, mode: change.mode, amount: change.amount });
   refresh(id);
 }
 
@@ -318,6 +345,10 @@ export async function setXp(_prev: StatResult, formData: FormData): Promise<Stat
 
 export async function changeHitPoints(_prev: StatResult, formData: FormData): Promise<StatResult> {
   return guard(formData, changeHitPointsImpl);
+}
+
+export async function changeDrain(_prev: StatResult, formData: FormData): Promise<StatResult> {
+  return guard(formData, changeDrainImpl);
 }
 
 export async function setCoins(_prev: StatResult, formData: FormData): Promise<StatResult> {

@@ -190,7 +190,7 @@ describe("checking an imported character (WW pp. 5, 7-10)", () => {
     expect(d.notes).toContain("Weapons: short sword (S, 1d6-1, m); dagger (S, 1d6-1, M/R, range 1-10 / 11-20 / 21-30)");
   });
 
-  it("Raz's sheet: weapons match WW p. 19, but the +4 vs magic is missing (WW p. 21)", () => {
+  it("Raz's sheet: weapons match WW p. 21, but the +4 vs magic is missing (WW p. 23)", () => {
     const raz: ImportedCharacter = { ...base, race: "halfling", cls: "thief", alignment: "neutral", xp: 5000, scores: { str: 10, int: 12, wis: 11, dex: 13, con: 10, cha: 8 } };
     const written = {
       ...nothingWritten,
@@ -203,13 +203,13 @@ describe("checking an imported character (WW pp. 5, 7-10)", () => {
     const flags = importFlags(raz, written);
     expect(flags.map((f) => f.title)).toEqual(["Save bonuses differ from the book"]);
     expect(flags[0].body).toBe(
-      "The sheet gives +2 vs death; WW p. 21 gives +3. The sheet gives +2 vs poison; WW p. 21 gives +3. The sheet has no bonus vs magic; WW p. 21 gives +4. Class and race bonuses add together (Jay's ruling).",
+      "The sheet gives +2 vs death; WW p. 23 gives +3. The sheet gives +2 vs poison; WW p. 23 gives +3. The sheet has no bonus vs magic; WW p. 23 gives +4. Class and race bonuses add together (Jay's ruling).",
     );
   });
 
   it("flags save bonuses the book doesn't give, and boxes it can't read", () => {
     const flags = importFlags(base, { ...nothingWritten, saveBonuses: [{ bonus: 3, against: "poison & paralysis" }, { bonus: 1, against: "wands" }] });
-    expect(flags[0].body).toBe('The sheet gives +3 vs poison; WW p. 21 gives +2. The sheet gives +3 vs paralysis; WW p. 21 gives +2. Couldn\'t read "+1 vs wands".');
+    expect(flags[0].body).toBe('The sheet gives +3 vs poison; WW p. 23 gives +2. The sheet gives +3 vs paralysis; WW p. 23 gives +2. Couldn\'t read "+1 vs wands".');
   });
 
   it("flags a to-hit row that doesn't match the Combat Matrix (WW p. 20)", () => {
@@ -220,7 +220,7 @@ describe("checking an imported character (WW pp. 5, 7-10)", () => {
     expect(flags[0].body).toContain("A level 3 Cleric needs 9, 10, 11, 12, 13, 14, 15, 16, 17, 18");
   });
 
-  it("flags weapon rows that differ from WW p. 19", () => {
+  it("flags weapon rows that differ from WW p. 21", () => {
     const row = (name: string, size: string, damage: string, meleeRanged = "", ranges: [string, string, string] = ["", "", ""]) => ({ name, size, damage, meleeRanged, ranges });
     const flags = importFlags(
       { ...base, scores: { ...base.scores, str: 16 } },
@@ -236,8 +236,8 @@ describe("checking an imported character (WW pp. 5, 7-10)", () => {
     );
     expect(flags[0].title).toBe("Weapon table differs from the book");
     expect(flags[0].body).toBe(
-      "long sword: size says S; WW p. 19 lists it as normal. long sword: damage says 1d8; WW p. 19 gives 1d6, plus Strength +1 in melee. " +
-        "spear: ranges say 1-10 / 11-20 / 21-30; WW p. 19 prints 1-20 / 21-40 / 41-60. Not on the WW p. 19 damage table: sword +1.",
+      "long sword: size says S; WW p. 21 lists it as normal. long sword: damage says 1d8; WW p. 21 gives 1d6, plus Strength +1 in melee. " +
+        "spear: ranges say 1-10 / 11-20 / 21-30; WW p. 21 prints 1-20 / 21-40 / 41-60. Not on the WW p. 21 damage table: sword +1.",
     );
   });
 

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 // Types only: the book text comes from /api/spells/[key], behind sign-in.
-import type { Passage, SpellTextView, TextBlock } from "@/lib/rules/spell-text";
+import type { Passage, SpellRulingView, SpellTextView, TextBlock } from "@/lib/rules/spell-text";
 import { ordinal } from "@/lib/rules/spells";
 
 /** The look of a spell name in a list of spells: a chip that reads as tappable. */
@@ -26,15 +26,50 @@ function load(key: string): Promise<SpellTextView> {
   return p;
 }
 
-/** A spell name that opens what the books say about the spell (src/lib/rules/spell-text.ts). */
-export function SpellName({ spellKey, name, className = spellChip }: { spellKey: string; name: string; className?: string }) {
+/** The marks a spell carries on the sheet's lists (WW pp. 28-29), shown the way the book shows them. */
+export type SpellMarks = {
+  /** Starred: a Greyhawk spell, "optionally available". */
+  greyhawk?: boolean;
+  /** Underlined, for a chaotic cleric: only the reverse can be cast. */
+  reversed?: boolean;
+};
+
+/** "*Shield", "Bless (reversed)": a spell's name with its marks, for places that only take text. */
+export function markedName(name: string, { greyhawk = false, reversed = false }: SpellMarks): string {
+  return `${greyhawk ? "*" : ""}${name}${reversed ? " (reversed)" : ""}`;
+}
+
+/** A spell name that opens what the book says about the spell (src/lib/rules/spell-text.ts). */
+export function SpellName({
+  spellKey,
+  name,
+  className = spellChip,
+  greyhawk = false,
+  reversed = false,
+}: { spellKey: string; name: string; className?: string } & SpellMarks) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className={className}>
-        {name}
+        <SpellLabel name={name} greyhawk={greyhawk} reversed={reversed} />
       </button>
       {open && <SpellDialog spellKey={spellKey} name={name} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** A spell's name with its list marks: "*" before a Greyhawk spell, "reversed" after one a chaotic cleric casts reversed. */
+export function SpellLabel({ name, greyhawk = false, reversed = false }: { name: string } & SpellMarks) {
+  return (
+    <>
+      {greyhawk && (
+        <span title="Greyhawk spell, optionally available (WW pp. 28-29)">
+          <span aria-hidden="true">*</span>
+          <span className="sr-only">Greyhawk spell: </span>
+        </span>
+      )}
+      {name}
+      {reversed && <span className="text-xs text-ember"> reversed</span>}
     </>
   );
 }
@@ -106,26 +141,16 @@ function SpellDialog({ spellKey, name, onClose }: { spellKey: string; name: stri
 function SpellBody({ view }: { view: SpellTextView }) {
   return (
     <>
-      {view.own.length === 0 && <p className="text-sm text-muted">No campaign book in the vault describes this spell.</p>}
-      {view.own.map((p, i) => (
-        <PassageView key={i} p={p} />
+      <PassageView p={view.text} />
+      {view.notes.map((p, i) => (
+        <PassageView key={i} p={p} note />
       ))}
-      {view.missing.length > 0 && (
-        <p className="rounded-xl border border-amber-edge bg-amber-wash px-3 py-2 text-sm text-amber">
-          Woundwort&apos;s Warren sends this spell to{" "}
-          {view.missing.map((m, i) => (
-            <span key={i}>
-              {i > 0 && " and "}
-              {m.book} {pageLabel(m.page)}
-            </span>
-          ))}
-          . That book isn&apos;t in the vault, so its text isn&apos;t here.
-        </p>
-      )}
-      {view.ruling && <RulingLine ruling={view.ruling} staff={view.staff} />}
+      {view.rulings.map((r) => (
+        <RulingLine key={r.key} ruling={r} staff={view.staff} />
+      ))}
       {view.refs.length > 0 && (
         <section className="flex flex-col gap-3 border-t border-rule pt-4">
-          <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-subtle">Text it refers to</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-subtle">Text it is built on</h3>
           {view.refs.map((p, i) => (
             <PassageView key={i} p={p} />
           ))}
@@ -135,7 +160,7 @@ function SpellBody({ view }: { view: SpellTextView }) {
         {view.general.blocks.map((b, i) =>
           typeof b === "string" ? (
             <p key={i}>
-              {b} ({view.general.book} {pageLabel(view.general.page)})
+              {b} (WW {pageLabel(view.general.page)})
             </p>
           ) : null,
         )}
@@ -148,43 +173,42 @@ function pageLabel(page: string): string {
   return page.includes("-") ? `pp. ${page}` : `p. ${page}`;
 }
 
-function PassageView({ p }: { p: Passage }) {
-  const house = p.book === "Woundwort's Warren";
+/** A passage from Woundwort's Warren. A note (casting time, list marks) is set smaller, under the spell's own text. */
+function PassageView({ p, note = false }: { p: Passage; note?: boolean }) {
   return (
-    <article className={`flex flex-col gap-2 border-l-2 pl-3 ${house ? "border-lime-edge" : "border-line-2"}`}>
+    <article className={`flex flex-col gap-2 border-l-2 pl-3 ${note ? "border-line-2" : "border-lime-edge"}`}>
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <span className="text-sm font-semibold text-parchment-2">{p.title}</span>
-        <span className="text-xs text-subtle">
-          {p.book} {pageLabel(p.page)}
-          {house && " · house rules"}
-        </span>
+        <span className={`font-semibold text-parchment-2 ${note ? "text-xs" : "text-sm"}`}>{p.title}</span>
+        <span className="text-xs text-subtle">Woundwort&apos;s Warren {pageLabel(p.page)}</span>
       </div>
       {p.blocks.map((b, i) => (
-        <Block key={i} b={b} />
+        <Block key={i} b={b} small={note} />
       ))}
     </article>
   );
 }
 
-function Block({ b }: { b: TextBlock }) {
-  if (typeof b === "string") return <p className="text-[15px] leading-relaxed text-soft">{b}</p>;
+function Block({ b, small = false }: { b: TextBlock; small?: boolean }) {
+  if (typeof b === "string") return <p className={`leading-relaxed text-soft ${small ? "text-sm" : "text-[15px]"}`}>{b}</p>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm text-soft">
-        <thead>
-          <tr>
-            {b.head.map((h) => (
-              <th key={h} scope="col" className="px-2 py-1 text-left text-xs font-semibold text-subtle">
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
+        {b.head.length > 0 && (
+          <thead>
+            <tr>
+              {b.head.map((h) => (
+                <th key={h} scope="col" className="px-2 py-1 text-left text-xs font-semibold text-subtle">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+        )}
         <tbody>
           {b.rows.map((r, i) => (
             <tr key={i} className="border-t border-rule">
               {r.map((c, j) => (
-                <td key={j} className="px-2 py-1 tabular-nums">
+                <td key={j} className="whitespace-pre-line px-2 py-1 align-top tabular-nums">
                   {c}
                 </td>
               ))}
@@ -196,7 +220,7 @@ function Block({ b }: { b: TextBlock }) {
   );
 }
 
-function RulingLine({ ruling, staff }: { ruling: NonNullable<SpellTextView["ruling"]>; staff: boolean }) {
+function RulingLine({ ruling, staff }: { ruling: SpellRulingView; staff: boolean }) {
   if (ruling.status === "decided" && ruling.answer) {
     return <p className="rounded-xl border border-lime-edge bg-lime-wash px-3 py-2 text-sm text-lime">Jay&apos;s ruling: {ruling.answer}</p>;
   }

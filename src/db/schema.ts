@@ -121,6 +121,10 @@ export const characters = pgTable("characters", {
   // Read them here; write them on the class row, never here.
   hpCurrent: smallint("hp_current"),
   hpMax: smallint("hp_max"),
+  // Points of Strength and Constitution drained by undead (WW p. 56;
+  // src/lib/rules/energy-drain.ts). The scores above stay as rolled or set.
+  strDrained: smallint("str_drained").notNull().default(0),
+  conDrained: smallint("con_drained").notNull().default(0),
   coinsGp: integer("coins_gp").notNull().default(0),
   coinsSp: integer("coins_sp").notNull().default(0),
   coinsCp: integer("coins_cp").notNull().default(0),

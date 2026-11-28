@@ -150,7 +150,7 @@ function toHitCheck(c: ImportedCharacter, written: WrittenOnSheet, level: number
 
 const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
-/** The "+/- against" boxes against Saving Throw Bonuses (WW p. 21). */
+/** The "+/- against" boxes against Saving Throw Bonuses (WW p. 23). */
 function saveBonusCheck(c: ImportedCharacter, written: WrittenOnSheet): ImportFlag | null {
   if (!written.saveBonuses || !classesFor(c.race).includes(c.cls)) return null;
   const problems: string[] = [];
@@ -164,30 +164,30 @@ function saveBonusCheck(c: ImportedCharacter, written: WrittenOnSheet): ImportFl
     for (const form of forms) {
       covered.add(form);
       const total = saveTotal(c.cls, c.race, form);
-      if (total === 0) problems.push(`The sheet gives ${sign(w.bonus)} vs ${form}; WW p. 21 gives a ${c.race} ${CLASS_NAMES[c.cls]} no bonus there.`);
-      else if (w.bonus !== total) problems.push(`The sheet gives ${sign(w.bonus)} vs ${form}; WW p. 21 gives ${sign(total)}.`);
+      if (total === 0) problems.push(`The sheet gives ${sign(w.bonus)} vs ${form}; WW p. 23 gives a ${c.race} ${CLASS_NAMES[c.cls]} no bonus there.`);
+      else if (w.bonus !== total) problems.push(`The sheet gives ${sign(w.bonus)} vs ${form}; WW p. 23 gives ${sign(total)}.`);
     }
   }
-  // Forms the sheet leaves out, grouped by the total WW p. 21 gives.
+  // Forms the sheet leaves out, grouped by the total WW p. 23 gives.
   const missing = new Map<number, SaveForm[]>();
   for (const f of SAVE_FORMS) {
     const total = saveTotal(c.cls, c.race, f);
     if (total !== 0 && !covered.has(f)) missing.set(total, [...(missing.get(total) ?? []), f]);
   }
-  for (const [total, forms] of missing) problems.push(`The sheet has no bonus vs ${againstText(forms)}; WW p. 21 gives ${sign(total)}.`);
+  for (const [total, forms] of missing) problems.push(`The sheet has no bonus vs ${againstText(forms)}; WW p. 23 gives ${sign(total)}.`);
   if (!problems.length) return null;
   const stack = overlappingForms(saveBonusesFor(c.cls, c.race)).length > 0;
   return {
     title: "Save bonuses differ from the book",
     body: problems.join(" ") + (stack ? " Class and race bonuses add together (Jay's ruling)." : ""),
-    source: "WW p. 21",
+    source: "WW p. 23",
   };
 }
 
 const SIZE_WORDS: Record<string, WeaponClass> = { s: "small", small: "small", n: "normal", normal: "normal", "2h": "two-handed", "two-handed": "two-handed", twohanded: "two-handed" };
 const cleanRange = (s: string) => s.replace(/[\s']/g, "").replace(/[–—]/g, "-").replace(/ft|feet/gi, "");
 
-/** "1d6-1", "d6+1", "1-5" (WW p. 19 prints both) to the change from 1d6; null when it isn't a d6. */
+/** "1d6-1", "d6+1", "1-5" (WW p. 21 prints both) to the change from 1d6; null when it isn't a d6. */
 function damageMod(raw: string): number | null {
   const s = raw.replace(/\s/g, "").toLowerCase();
   const d = s.match(/^1?d6([+-]\d+)?$/);
@@ -197,7 +197,7 @@ function damageMod(raw: string): number | null {
   return null;
 }
 
-/** The page 1 weapon table against WW p. 19 (and M&T pp. 30-31 for magic weapons). */
+/** The page 1 weapon table against WW p. 21 (and M&T pp. 30-31 for magic weapons). */
 function weaponCheck(c: ImportedCharacter, written: WrittenOnSheet): ImportFlag | null {
   const problems: string[] = [];
   const unknown: string[] = [];
@@ -214,7 +214,7 @@ function weaponCheck(c: ImportedCharacter, written: WrittenOnSheet): ImportFlag 
 
     const size = SIZE_WORDS[w.size.trim().toLowerCase()];
     if (size && entry.weaponClass && size !== entry.weaponClass) {
-      problems.push(`${w.name}: size says ${w.size}; WW p. 19 lists it as ${entry.weaponClass}.`);
+      problems.push(`${w.name}: size says ${w.size}; WW p. 21 lists it as ${entry.weaponClass}.`);
     }
 
     const mod = w.damage ? damageMod(w.damage) : null;
@@ -222,11 +222,11 @@ function weaponCheck(c: ImportedCharacter, written: WrittenOnSheet): ImportFlag 
     const melee = rule.uses.includes("melee");
     const ok = new Set([base, base + magic, ...(melee ? [base + strMod, base + strMod + magic] : [])]);
     if (w.damage && (mod === null || !ok.has(mod))) {
-      problems.push(`${w.name}: damage says ${w.damage}; WW p. 19 gives ${dice(base)}${base + magic !== base ? `, ${dice(base + magic)} with its magic` : ""}${melee && strMod ? `, plus Strength ${sign(strMod)} in melee` : ""}.`);
+      problems.push(`${w.name}: damage says ${w.damage}; WW p. 21 gives ${dice(base)}${base + magic !== base ? `, ${dice(base + magic)} with its magic` : ""}${melee && strMod ? `, plus Strength ${sign(strMod)} in melee` : ""}.`);
     }
 
     const mr = w.meleeRanged.toLowerCase();
-    if (/r/.test(mr) && !rule.ranges) problems.push(`${w.name}: marked ranged, but WW p. 19 has no range for it.`);
+    if (/r/.test(mr) && !rule.ranges) problems.push(`${w.name}: marked ranged, but WW p. 21 has no range for it.`);
     if (/m/.test(mr) && !/r/.test(mr) && !melee) problems.push(`${w.name}: marked melee, but it is a missile weapon.`);
 
     if (rule.ranges && w.ranges.some(Boolean)) {
@@ -235,14 +235,14 @@ function weaponCheck(c: ImportedCharacter, written: WrittenOnSheet): ImportFlag 
       const differs = w.ranges.some((r, i) => r && !ok(r, i));
       if (differs) {
         problems.push(
-          `${w.name}: ranges say ${w.ranges.map((r) => r || "blank").join(" / ")}; WW p. 19 ${rule.printedLong ? "gives" : "prints"} ${rule.ranges.join(" / ")}${rule.printedLong ? ` (long range by Jay's ruling; printed ${rule.printedLong})` : ""}.`,
+          `${w.name}: ranges say ${w.ranges.map((r) => r || "blank").join(" / ")}; WW p. 21 ${rule.printedLong ? "gives" : "prints"} ${rule.ranges.join(" / ")}${rule.printedLong ? ` (long range by Jay's ruling; printed ${rule.printedLong})` : ""}.`,
         );
       }
     }
   }
-  if (unknown.length) problems.push(`Not on the WW p. 19 damage table: ${unknown.join(", ")}.`);
+  if (unknown.length) problems.push(`Not on the WW p. 21 damage table: ${unknown.join(", ")}.`);
   if (!problems.length) return null;
-  return { title: "Weapon table differs from the book", body: problems.join(" "), source: "WW p. 19; M&T pp. 30-31" };
+  return { title: "Weapon table differs from the book", body: problems.join(" "), source: "WW p. 21; M&T pp. 30-31" };
 }
 
 /** Values the player typed differently from what the uploaded sheet says. */

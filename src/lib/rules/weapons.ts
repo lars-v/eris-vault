@@ -6,10 +6,10 @@ import { CATALOG, catalogItem, classAllows, type CatalogItem, type WeaponClass, 
  * The weapon table on page 1 of the Planet Eris character sheet: size,
  * damage, melee or ranged, and short / medium / long range.
  *
- * - Woundwort's Warren p. 19, Weapon Damage by Weapon Class: small 1d6-1,
+ * - Woundwort's Warren p. 21, Weapon Damage by Weapon Class: small 1d6-1,
  *   normal 1d6, two-handed 1d6+1. "Two-handed" includes fighting with two
  *   weapons. A bastard sword "may be used two-handed for 2-7 damage".
- * - WW p. 19, Missile Fire and Hurled Weapons Ranges, in feet. Short is +0 to
+ * - WW p. 21, Missile Fire and Hurled Weapons Ranges, in feet. Short is +0 to
  *   hit, medium -1, long -2. Bows, crossbows and slings do the damage of what
  *   they shoot (arrow and bolt 1d6, sling stone 1d6-1, all on the same table).
  * - WW p. 5: Strength applies to melee "to hit" and damage rolls. Dexterity
@@ -28,7 +28,7 @@ import { CATALOG, catalogItem, classAllows, type CatalogItem, type WeaponClass, 
  * range is 31-45 and sling long range 81-160. `printedLong` keeps the book's
  * figure so an imported sheet that copied it isn't flagged as wrong.
  */
-export const WEAPONS_SOURCE = "Woundwort's Warren p. 19";
+export const WEAPONS_SOURCE = "Woundwort's Warren p. 21";
 
 export type WeaponUse = "melee" | "hurled" | "missile";
 export type Ranges = readonly [short: string, medium: string, long: string];
@@ -36,13 +36,13 @@ export type Ranges = readonly [short: string, medium: string, long: string];
 type WeaponRule = {
   uses: WeaponUse[];
   ranges?: Ranges;
-  /** Missile launchers: the ammunition that sets the damage (WW p. 19). */
+  /** Missile launchers: the ammunition that sets the damage (WW p. 21). */
   ammo?: { name: string; weaponClass: WeaponClass };
-  /** The long range as WW p. 19 prints it, where Jay's ruling corrected it. */
+  /** The long range as WW p. 21 prints it, where Jay's ruling corrected it. */
   printedLong?: string;
 };
 
-/** Catalog key to WW p. 19 entry. Ammunition isn't a row of its own. */
+/** Catalog key to WW p. 21 entry. Ammunition isn't a row of its own. */
 export const WEAPON_RULES: Record<string, WeaponRule> = {
   "bastard-sword": { uses: ["melee"] },
   "battle-axe": { uses: ["melee"] },
@@ -72,7 +72,7 @@ export const WEAPON_RULES: Record<string, WeaponRule> = {
   },
 };
 
-/** WW p. 19: damage is 1d6 moved by the weapon class. */
+/** WW p. 21: damage is 1d6 moved by the weapon class. */
 export const CLASS_DAMAGE: Record<WeaponClass, number> = { small: -1, normal: 0, "two-handed": 1 };
 export const SIZE_LABEL: Record<WeaponClass, string> = { small: "S", normal: "N", "two-handed": "2H" };
 export const RANGE_TO_HIT = [0, -1, -2] as const;
@@ -110,7 +110,7 @@ WEAPON_BY_NAME.set(norm("Shortbow"), catalogItem("short-bow")!);
 WEAPON_BY_NAME.set(norm("Polearm"), catalogItem("pole-arm")!);
 WEAPON_BY_NAME.set(norm("Warhammer"), catalogItem("war-hammer")!);
 
-/** The price-list weapon an item or a sheet row names, if WW p. 19 covers it. */
+/** The price-list weapon an item or a sheet row names, if WW p. 21 covers it. */
 export function weaponEntry(name: string, catalogKey: string | null = null): CatalogItem | undefined {
   const entry = catalogKey ? catalogItem(catalogKey) : WEAPON_BY_NAME.get(norm(name));
   return entry && WEAPON_RULES[entry.key] ? entry : undefined;
@@ -148,7 +148,7 @@ export type WeaponRow = {
 
 export type WeaponTable = {
   rows: WeaponRow[];
-  /** Carried items that look like weapons but aren't on WW p. 19. */
+  /** Carried items that look like weapons but aren't on WW p. 21. */
   unknown: string[];
   notes: string[];
 };
@@ -214,11 +214,11 @@ export function weaponTable(
       let toHit = magicHit + (use === "melee" ? strMod : dexMod);
       if (use === "hurled" && opts.race === "halfling") toHit += 1;
       if (entry.key === "bastard-sword") {
-        notes.push({ text: `Used two-handed: ${dice(CLASS_DAMAGE["two-handed"] + strDamage + magicDamage)} (WW p. 19).`, tone: "plain" });
+        notes.push({ text: `Used two-handed: ${dice(CLASS_DAMAGE["two-handed"] + strDamage + magicDamage)} (WW p. 21).`, tone: "plain" });
       }
       if (use !== "melee" && rule.printedLong) {
         notes.push({
-          text: `WW p. 19 prints long range as ${rule.printedLong}, which overlaps medium. Jay's ruling: long range is ${rule.ranges![2]}.`,
+          text: `WW p. 21 prints long range as ${rule.printedLong}, which overlaps medium. Jay's ruling: long range is ${rule.ranges![2]}.`,
           tone: "plain",
         });
       }
@@ -248,12 +248,12 @@ export function weaponTable(
     notes.push(
       opts.dex === null
         ? "Dexterity isn't assigned yet, so thrown and missile rows leave it out."
-        : `Thrown and missile to hit include Dexterity ${formatModifier(dexMod)}, not damage (WW p. 5). Medium range is -1 to hit, long -2 (WW p. 19).`,
+        : `Thrown and missile to hit include Dexterity ${formatModifier(dexMod)}, not damage (WW p. 5). Medium range is -1 to hit, long -2 (WW p. 21).`,
     );
   }
   if (opts.race === "halfling") {
     notes.push("Halflings: +1 to hit with any hurled weapon (in the rows above), and a fist-sized rock hurled for 1d3 at +2 (WW p. 10).");
   }
-  if (rows.length > 0) notes.push("Fighting with two weapons does 1d6+1, like a two-handed weapon (WW p. 19).");
+  if (rows.length > 0) notes.push("Fighting with two weapons does 1d6+1, like a two-handed weapon (WW p. 21).");
   return { rows, unknown, notes };
 }

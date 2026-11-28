@@ -14,7 +14,7 @@ const fighter: Wielder = { cls: "fighting-man", race: "human", int: 10 };
 const thief: Wielder = { cls: "thief", race: "human", int: 10 };
 const texts = (r: ReturnType<typeof armorClass>) => r.notes.map((n) => n.text).join("\n");
 
-describe("Armor Class Table (WW p. 17)", () => {
+describe("Armor Class Table (WW p. 19)", () => {
   it("matches the printed table", () => {
     const cases: [string[], number][] = [
       [[], 9],

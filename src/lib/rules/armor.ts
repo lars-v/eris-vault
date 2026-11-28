@@ -4,7 +4,7 @@ import { CATALOG, catalogItem, classAllows, type CatalogItem, type Wielder } fro
 
 /**
  * Armor class.
- * - Woundwort's Warren p. 17, Armor Class Table: the armor worn and whether a
+ * - Woundwort's Warren p. 19, Armor Class Table: the armor worn and whether a
  *   shield is carried give the number. Lower is better; no armor is 9.
  * - WW p. 5: "A dexterity bonus will lower a character's armor class by the
  *   indicated amount, and a penalty raises the character's AC."
@@ -14,19 +14,19 @@ import { CATALOG, catalogItem, classAllows, type CatalogItem, type Wielder } fro
  *   Magic armor lowers armor class by its bonus, and a magic shield lowers it
  *   by its bonus too. This replaces Monsters & Treasure p. 30, where the bonus
  *   comes off the attacker's roll and a shield's counts one blow in three.
- * - WW p. 17 sells "Shield (large)" but the table names only "Shield". Jay's
+ * - WW p. 17 sells "Shield (large)" but the table (p. 19) names only "Shield". Jay's
  *   ruling "large-shield-ac" (17 Nov 2026): a large shield counts as a shield.
  * Only armor on the character ("carried") counts. An item is armor when it has
  * a price-list key, or its name is a price-list armor name with an optional
  * "+N". Anything else that sounds like armor is named, not counted.
  */
-export const ARMOR_CLASS_SOURCE = "Woundwort's Warren p. 17";
+export const ARMOR_CLASS_SOURCE = "Woundwort's Warren p. 19";
 
 const BODY_ARMOR = ["plate-mail", "chain-mail", "ring-mail", "leather-armor"] as const;
 type BodyArmor = (typeof BODY_ARMOR)[number];
 const SHIELDS = ["shield", "shield-large"] as const;
 
-/** WW p. 17 Armor Class Table, as printed: without a shield, with a shield. */
+/** WW p. 19 Armor Class Table, as printed: without a shield, with a shield. */
 export const ARMOR_CLASS_TABLE: Record<BodyArmor | "none", { plain: number; shield: number }> = {
   none: { plain: 9, shield: 8 },
   "leather-armor": { plain: 7, shield: 6 },

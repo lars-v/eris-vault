@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useOptimistic, useState } from "react";
-import { SpellName } from "@/components/SpellName";
+import { SpellLabel, SpellName } from "@/components/SpellName";
 import { setSpellbookEntry } from "../spell-actions";
 import { chip, levelLabel, type SpellListLevel } from "./SpellList";
 
@@ -14,7 +14,7 @@ const lit = "border-lime-edge bg-lime-wash font-semibold text-lime";
  * A magic-user's spellbook (table ruling magic-user-spellbook, 25 Nov 2026):
  * the only spells they prepare or store in a staff. Shows the book by spell
  * level. The player who owns the character, Jay and admins open the whole
- * magic-user list (WW p. 26) and tap spells to add or remove them at any time.
+ * magic-user list (WW p. 28) and tap spells to add or remove them at any time.
  */
 export function Spellbook({
   id,
@@ -86,7 +86,7 @@ export function Spellbook({
                           className={`${chip} min-h-9 px-3 hover:border-lime ${on ? lit : "border-line-2"}`}
                         >
                           {on && <span aria-hidden="true">✓ </span>}
-                          {s.name}
+                          <SpellLabel name={s.name} greyhawk={s.greyhawk} />
                         </button>
                       </li>
                     );
@@ -105,7 +105,7 @@ export function Spellbook({
             <ul className="flex flex-wrap gap-1.5">
               {l.spells.map((s) => (
                 <li key={s.key}>
-                  <SpellName spellKey={s.key} name={s.name} />
+                  <SpellName spellKey={s.key} name={s.name} greyhawk={s.greyhawk} />
                 </li>
               ))}
             </ul>

@@ -10,8 +10,12 @@ import { ABILITIES, ABILITY_NAMES, ABILITY_SOURCE, abilityModifier, canReadAndWr
 import { ADVANCEMENT_SOURCE, cappedLevelFor, CLASS_NAMES } from "@/lib/rules/advancement";
 import { armorClassWorking, ARMOR_CLASS_SOURCE, type ArmorClass } from "@/lib/rules/armor";
 import { bandFor, carriedUnits, ENCUMBRANCE_SOURCE, unknownUnitItems } from "@/lib/rules/encumbrance";
+import { currentScore, isDrainable, type Drainable } from "@/lib/rules/energy-drain";
 import { raceFeatures, RACE_SOURCE } from "@/lib/rules/race";
 import { againstText, CLASS_SAVE_BONUSES, overlappingForms, RACE_SAVE_BONUSES, saveBonusesFor, totalAgainst } from "@/lib/rules/saves";
+
+/** Points drained from Strength or Constitution (WW p. 56). */
+const drainedOf = (c: { strDrained: number; conDrained: number }, a: Drainable) => (a === "str" ? c.strDrained : c.conDrained);
 
 /** Everything the sheet page loads for one character. */
 export type CharacterSheet = NonNullable<Awaited<ReturnType<typeof getCharacter>>>;
@@ -44,6 +48,11 @@ export function AbilitiesPanel({ c, handSet }: { c: CharacterSheet; handSet: Rea
             <div className="flex flex-1 flex-col text-sm font-semibold tracking-wide">
               {ABILITY_NAMES[a].toUpperCase()}
               {c.manualFields.includes(a) && <span className="text-xs font-normal tracking-normal text-amber">Set by hand</span>}
+              {isDrainable(a) && drainedOf(c, a) > 0 && (
+                <span className="text-xs font-normal tracking-normal text-ember">
+                  {drainedOf(c, a)} drained: {currentScore(score, drainedOf(c, a))} now (WW p. 56)
+                </span>
+              )}
             </div>
             <div
               className={`min-w-11 rounded-lg px-2 py-1.5 text-center font-mono ${
@@ -141,7 +150,7 @@ export function RacePanel({
   );
 }
 
-/** Armor class from worn armor, shield and Dexterity (WW pp. 5, 9, 17; magic armor M&T p. 30). */
+/** Armor class from worn armor, shield and Dexterity (WW pp. 5, 9, 19; magic armor M&T p. 30). */
 export function ArmorClassPanel({ ac }: { ac: ArmorClass }) {
   return (
     <Panel title="Armor class" aside={ARMOR_CLASS_SOURCE}>
@@ -159,20 +168,20 @@ export function ArmorClassPanel({ ac }: { ac: ArmorClass }) {
   );
 }
 
-/** One saving throw number per class, then each class's and the race's bonuses (WW p. 21). */
+/** One saving throw number per class, then each class's and the race's bonuses (WW p. 23). */
 export function SavingThrowPanel({ c }: { c: CharacterSheet }) {
   const active = c.classes.find((k) => k.active) ?? c.classes[0];
   const bonuses = [...c.classes.flatMap((k) => CLASS_SAVE_BONUSES[k.class]), ...(c.race ? RACE_SAVE_BONUSES[c.race] : [])];
-  // Totals are per class: an elf's class bonus belongs to that class's block (WW p. 21).
+  // Totals are per class: an elf's class bonus belongs to that class's block (WW p. 23).
   const mine = active ? saveBonusesFor(active.class, c.race) : [];
   const overlap = overlappingForms(mine);
-  const source = active ? `${ADVANCEMENT_SOURCE[active.class].replace(" p. ", " pp. ")}, 21` : "Woundwort's Warren p. 21";
+  const source = active ? `${ADVANCEMENT_SOURCE[active.class].replace(" p. ", " pp. ")}, 23` : "Woundwort's Warren p. 23";
   return (
     <Panel title="Saving throw" aside={source}>
       {c.classes.length === 0 ? (
         <div className="font-mono text-4xl">?</div>
       ) : (
-        // Elves keep a separate saving throw for each class (WW p. 21).
+        // Elves keep a separate saving throw for each class (WW p. 23).
         <div className="flex flex-wrap gap-x-5 gap-y-1">
           {c.classes.map((k) => (
             <span key={k.id} className="flex items-baseline gap-2">
@@ -205,13 +214,13 @@ export function SavingThrowPanel({ c }: { c: CharacterSheet }) {
         </p>
       )}
       <p className="text-xs text-subtle">
-        One number for every saving throw (WW p. 21). Wisdom doesn&apos;t change saves against charms and illusions (Jay&apos;s ruling).
+        One number for every saving throw (WW p. 23). Wisdom doesn&apos;t change saves against charms and illusions (Jay&apos;s ruling).
       </p>
     </Panel>
   );
 }
 
-/** Carried units and the movement band (WW pp. 16, 47). */
+/** Carried units and the movement band (WW pp. 16, 60). */
 export function EncumbrancePanel({ items }: { items: CharacterSheet["items"] }) {
   const units = carriedUnits(items);
   const band = bandFor(units);

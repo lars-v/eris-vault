@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { SpellName } from "@/components/SpellName";
+import { markedName, SpellName, type SpellMarks } from "@/components/SpellName";
 import { savePreparedSpells, type PrepareResult } from "../spell-actions";
 
 const idle: PrepareResult = { error: null, at: 0 };
@@ -12,19 +12,19 @@ export type PrepareLevel = {
   label: string;
   slots: number;
   /** Spells that can be prepared at this level, in list order (for a magic-user, the spellbook). */
-  options: { key: string; name: string }[];
+  options: ({ key: string; name: string } & SpellMarks)[];
   /**
    * Spells prepared at this level now, in slot order. `inBook` is false for a
    * spell taken out of the spellbook: it stays today but can't be picked again
    * (ruling magic-user-spellbook).
    */
-  current: { key: string; name: string; inBook: boolean }[];
+  current: ({ key: string; name: string; inBook: boolean } & SpellMarks)[];
 };
 
 const selectCls = "min-h-11 w-full min-w-0 rounded-xl border border-line-2 bg-ink px-2 text-sm";
 
 /**
- * The day's prepared spells (WW pp. 5, 7-8, 25). Shows each slot; the player
+ * The day's prepared spells (WW pp. 5, 7-8, 25-27). Shows each slot; the player
  * who owns the character, Jay and admins open the picker to change them. A
  * magic-user picks only from the spellbook (ruling magic-user-spellbook).
  */
@@ -83,7 +83,7 @@ export function PreparedSpells({ id, levels, canEdit }: { id: string; levels: Pr
                         <option value="">Open slot</option>
                         {l.options.map((s) => (
                           <option key={s.key} value={s.key}>
-                            {s.name}
+                            {markedName(s.name, s)}
                           </option>
                         ))}
                       </select>
@@ -126,7 +126,7 @@ export function PreparedSpells({ id, levels, canEdit }: { id: string; levels: Pr
                     const cur = l.current[i];
                     return cur ? (
                       <li key={i}>
-                        <SpellName spellKey={cur.key} name={cur.name} />
+                        <SpellName spellKey={cur.key} name={cur.name} greyhawk={cur.greyhawk} reversed={cur.reversed} />
                       </li>
                     ) : (
                       <li key={i} className="rounded-full border border-dashed border-line-2 px-2.5 py-0.5 text-sm text-subtle">

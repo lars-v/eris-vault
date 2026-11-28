@@ -50,9 +50,9 @@ export const LIZ = {
     },
     { title: "Negative gold", body: "Coins show -15 gp.", source: "Imported sheet" },
     {
-      title: "Spells not on the house list",
-      body: "Snake Charm and Prayer are marked * on the sheet and aren't on the WW cleric list.",
-      source: "WW p. 26",
+      title: "Greyhawk spells",
+      body: 'Snake Charm and Prayer are marked * on the sheet. WW p. 29 lists them as Greyhawk spells, "optionally available" (pending ruling greyhawk-spells).',
+      source: "WW p. 29",
     },
   ] satisfies ImportFlag[],
 };

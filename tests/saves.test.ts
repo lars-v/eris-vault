@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { againstText, bonusText, overlappingForms, parseAgainst, saveBonusesFor, saveTotal } from "@/lib/rules/saves";
 
-describe("Saving Throw Bonuses (WW p. 21)", () => {
+describe("Saving Throw Bonuses (WW p. 23)", () => {
   it("lists the class row, then the race rows", () => {
     expect(saveBonusesFor("thief", "halfling").map((b) => `${b.who} ${bonusText(b)}`)).toEqual([
       "Thief +2 vs death and poison",

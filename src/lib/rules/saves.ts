@@ -2,7 +2,7 @@ import type { CharacterClass, Race } from "@/db/schema";
 import { CLASS_NAMES } from "./advancement";
 
 /**
- * Saving throw bonuses, Woundwort's Warren p. 21 (Saving Throw Bonuses). Each
+ * Saving throw bonuses, Woundwort's Warren p. 23 (Saving Throw Bonuses). Each
  * character has one base saving throw number (the advancement tables); these
  * bonuses adjust the die for certain attack forms.
  *
@@ -12,10 +12,10 @@ import { CLASS_NAMES } from "./advancement";
  * Jay's ruling "wis-vs-mind" (17 Nov 2026): Wisdom doesn't change saves
  * against charms and illusions (the referee's option on WW p. 5 is not used).
  *
- * Elves keep a separate saving throw for each class (WW p. 21 note), so the
+ * Elves keep a separate saving throw for each class (WW p. 23 note), so the
  * class bonus belongs to the class block and the race bonus applies to both.
  */
-export const SAVE_BONUS_SOURCE = "Woundwort's Warren p. 21";
+export const SAVE_BONUS_SOURCE = "Woundwort's Warren p. 23";
 
 export type SaveForm = "death" | "poison" | "paralysis" | "magic";
 const FORM_ORDER: SaveForm[] = ["death", "poison", "paralysis", "magic"];
@@ -31,7 +31,7 @@ export type SaveBonus = {
 const cls = (k: CharacterClass, bonus: number, against: SaveForm[]): SaveBonus => ({ from: "class", who: CLASS_NAMES[k], bonus, against });
 const race = (who: string, bonus: number, against: SaveForm[]): SaveBonus => ({ from: "race", who, bonus, against });
 
-/** WW p. 21, class rows. */
+/** WW p. 23, class rows. */
 export const CLASS_SAVE_BONUSES: Record<CharacterClass, SaveBonus[]> = {
   "fighting-man": [cls("fighting-man", 1, ["death", "poison"])],
   cleric: [cls("cleric", 2, ["poison", "paralysis"])],
@@ -39,7 +39,7 @@ export const CLASS_SAVE_BONUSES: Record<CharacterClass, SaveBonus[]> = {
   thief: [cls("thief", 2, ["death", "poison"])],
 };
 
-/** WW p. 21, race rows. Humans have none. */
+/** WW p. 23, race rows. Humans have none. */
 export const RACE_SAVE_BONUSES: Record<Race, SaveBonus[]> = {
   human: [],
   elf: [race("Elf", 2, ["magic"])],
@@ -82,7 +82,7 @@ export function saveTotal(k: CharacterClass, r: Race | null, form: SaveForm): nu
 
 /**
  * Reads "death & poison", "vs. Magic", "poison/paralysis" from a sheet. Only
- * the words WW p. 21 uses count; null when none is named, so the importer can
+ * the words WW p. 23 uses count; null when none is named, so the importer can
  * say it couldn't read the box instead of guessing what "wands" means.
  */
 export function parseAgainst(text: string): SaveForm[] | null {

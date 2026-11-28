@@ -53,8 +53,8 @@ describe("staff capacity (Woundwort's Warren pp. 5, 7)", () => {
   });
 });
 
-describe("what a staff can hold (WW p. 26)", () => {
-  it("the ten 1st-level magic-user spells, and nothing else", () => {
+describe("what a staff can hold (WW p. 28)", () => {
+  it("the twelve 1st-level magic-user spells, and nothing else", () => {
     expect(staffSpells(spellsFor("magic-user").map((s) => s.key)).map((s) => s.name)).toEqual([
       "Charm Person",
       "Detect Magic",
@@ -66,9 +66,11 @@ describe("what a staff can hold (WW p. 26)", () => {
       "Read Languages",
       "Read Magic",
       "Sleep",
+      "Shield",
+      "Ventriloquism",
     ]);
     expect(isStaffSpell("mu:sleep")).toBe(true);
-    // Web and Wizard Lock are 2nd-level on WW p. 26.
+    // Web and Wizard Lock are 2nd-level on WW p. 28.
     expect(isStaffSpell("mu:web")).toBe(false);
     expect(isStaffSpell("mu:wizard-lock")).toBe(false);
     expect(isStaffSpell("cl:light")).toBe(false);

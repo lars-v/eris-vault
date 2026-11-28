@@ -137,11 +137,11 @@ export const RULING_EXAMPLES: Record<string, RulingExample[]> = {
     { answer: "Show both numbers and use the lower one at the table.", basis: NOW },
   ],
   "dart-long-range": [
-    { answer: "Yes. Dart long range is 31-45 feet.", basis: "The pattern of the other rows on WW p. 19" },
+    { answer: "Yes. Dart long range is 31-45 feet.", basis: "The pattern of the other rows on WW p. 21" },
     { answer: "Keep the ranges as printed and settle overlaps at the table.", basis: NOW },
   ],
   "sling-long-range": [
-    { answer: "Yes. Sling long range is 81-160 feet.", basis: "The pattern of the other rows on WW p. 19" },
+    { answer: "Yes. Sling long range is 81-160 feet.", basis: "The pattern of the other rows on WW p. 21" },
     { answer: "Keep the ranges as printed and settle overlaps at the table.", basis: NOW },
   ],
   "one-level-per-adventure": [
@@ -174,25 +174,29 @@ export const RULING_EXAMPLES: Record<string, RulingExample[]> = {
     { answer: "Yes. Elves need an Intelligence bonus (15+) like any magic-user.", basis: NOW },
     { answer: "No. Every elf may store one spell in a staff or wand." },
   ],
-  "energy-drain": [
-    { answer: "Here is p. 56. (Paste or summarize the rule, and Lars builds it.)" },
-    { answer: "Jay tracks drained points at the table; the vault doesn't need them.", basis: NOW },
-  ],
   "past-tenth-level": [
-    { answer: "Keep 10th level's saving throw and spells for every level past it. Only hit points and title change." },
+    {
+      answer:
+        "Go past 10th. Magic-users and clerics follow WW pp. 26-27 for spells and hit dice. Saving throws stay at the 10th-level number, and fighting-men and thieves add only hit points.",
+    },
     { answer: "Stop at 10th level until a character gets close.", basis: NOW },
+  ],
+  "greyhawk-spells": [
+    { answer: "Yes. The starred spells are open like any other spell on the lists.", basis: NOW },
+    { answer: "Magic-users may put them in their spellbooks, but a cleric has a starred spell only when Jay allows it." },
+    { answer: "No. A starred spell only when Jay allows it, for example from a scroll or a captured spellbook." },
+  ],
+  "extension-iii-level": [
+    { answer: "6th level, as on the list.", basis: NOW },
+    { answer: "7th level, where its description is printed.", basis: "WW p. 48" },
+  ],
+  "drain-modifiers": [
+    { answer: "No. Bonuses and penalties keep coming from the full score while the points come back.", basis: NOW },
+    { answer: "Yes. While drained, every bonus and penalty follows the lowered score, and a hit die rolled then uses it." },
   ],
   "starting-magic-item-list": [
     { answer: "Jay hands out each new character's magic item; the vault doesn't need a list.", basis: NOW },
     { answer: "Use the magic items in Monsters & Treasure. The player picks one and Jay approves it." },
-  ],
-  "spell-text-missing": [
-    { answer: "Here are the pages. (Paste or summarize them, and Lars adds the text.)" },
-    { answer: "Players ask Jay at the table; the vault shows only what WW says.", basis: NOW },
-  ],
-  "create-food-and-drink": [
-    { answer: "It does both: food as Create Food and water as Create Water, in one spell.", basis: "Men & Magic pp. 33-34" },
-    { answer: "It works as Create Food only.", basis: "Men & Magic p. 34" },
   ],
   "staff-int-drop": [
     { answer: "The extra stored spell is lost at once." },

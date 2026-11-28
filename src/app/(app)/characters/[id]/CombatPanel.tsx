@@ -15,7 +15,7 @@ const cell = "px-1.5 py-1 text-center font-mono";
 const USE_LABEL = { melee: "Melee", hurled: "Thrown", missile: "Missile" } as const;
 
 /**
- * The weapon table from page 1 of the paper sheet (damage and ranges WW p. 19),
+ * The weapon table from page 1 of the paper sheet (damage and ranges WW p. 21),
  * then rolls that change with level: to hit (WW pp. 19-20), thief skills (WW p. 9)
  * and a cleric's power over undead (WW p. 8). Elves keep a record per class
  * (WW p. 10), so every class gets its own block.
@@ -145,7 +145,7 @@ function WeaponsSection({ weapons }: { weapons: WeaponTable }) {
   if (rows.length === 0 && unknown.length === 0) {
     return (
       <section className="flex flex-col gap-1.5">
-        <h4 className="text-[13px] font-semibold tracking-wide text-muted">Weapons (WW p. 19)</h4>
+        <h4 className="text-[13px] font-semibold tracking-wide text-muted">Weapons (WW p. 21)</h4>
         <p className="text-sm text-muted">No weapons carried. Weapons in the gear list show here with damage and range.</p>
       </section>
     );
@@ -153,7 +153,7 @@ function WeaponsSection({ weapons }: { weapons: WeaponTable }) {
   const th = "px-2 py-1 font-normal";
   return (
     <section className="flex min-w-0 flex-col gap-1.5">
-      <h4 className="text-[13px] font-semibold tracking-wide text-muted">Weapons (WW p. 19)</h4>
+      <h4 className="text-[13px] font-semibold tracking-wide text-muted">Weapons (WW p. 21)</h4>
       {rows.length > 0 && (
         <div className="overflow-x-auto">
           <table className="text-sm">
@@ -179,7 +179,7 @@ function WeaponsSection({ weapons }: { weapons: WeaponTable }) {
       )}
       {unknown.length > 0 && (
         <p className="text-xs text-amber">
-          Not on the WW p. 19 damage table, so not shown: {unknown.join(", ")}. Jay can say what they count as.
+          Not on the WW p. 21 damage table, so not shown: {unknown.join(", ")}. Jay can say what they count as.
         </p>
       )}
       <ul className="flex flex-col gap-0.5 text-xs text-subtle">

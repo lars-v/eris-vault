@@ -6,11 +6,8 @@ import { levelFor, maxLevel } from "./advancement";
  *
  * Jay's rulings "drain-xp", "drain-hp-current" and "regain-drained-level"
  * (17 Nov 2026): this campaign has no level drain (Monsters & Treasure p. 9).
- * Undead drain abilities instead, temporarily (Melan's energy drain, house
- * rules p. 56; for example a Wight's hit drains Constitution equal to the
- * hit points it does, and a character with an ability at 0 dies). The vault's
- * copy of the house rules ends at p. 52, so that rule waits on the page
- * ("energy-drain" is pending).
+ * Undead drain abilities instead, temporarily: WW p. 56, tracked on the sheet
+ * by energy-drain.ts.
  *
  * What is left here is Jay's tool for taking back levels given by mistake:
  * Jay sets a lower XP, each level above it loses its hit die (marked lost; the

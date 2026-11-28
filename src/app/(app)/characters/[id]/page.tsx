@@ -16,7 +16,7 @@ import { GearPanel, type GearCatalogRow, type GearItem } from "./GearPanel";
 import { GmToolsPanel } from "./GmToolsPanel";
 import { LevelPanel } from "./LevelPanel";
 import { NotesPanel } from "./NotesPanel";
-import { CoinsPanel, HitPointsPanel } from "./PlayStatePanels";
+import { CoinsPanel, EnergyDrainPanel, HitPointsPanel } from "./PlayStatePanels";
 import { SheetHeader } from "./SheetHeader";
 import {
   AbilitiesPanel,
@@ -169,6 +169,14 @@ export default async function CharacterPage({
         <div className={`grid items-start gap-5 ${active ? "lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]" : ""}`}>
           <div className={active ? "flex min-w-0 flex-col gap-5" : "grid items-start gap-5 md:grid-cols-2"}>
             <AbilitiesPanel c={c} handSet={handSetNote(ABILITIES)} />
+            {(c.status === "submitted" || c.status === "approved") && (canPlay || c.strDrained > 0 || c.conDrained > 0) && (
+              <EnergyDrainPanel
+                id={c.id}
+                scores={{ str: c.str, con: c.con }}
+                drained={{ str: c.strDrained, con: c.conDrained }}
+                canEdit={canPlay}
+              />
+            )}
             <RacePanel
               c={c}
               canRollDarkSight={can.editPlayState(viewer, c) && c.status !== "draft"}
@@ -214,6 +222,7 @@ export default async function CharacterPage({
                   prepared={c.spellsPrepared}
                   canPrepare={can.editSpells(viewer, c)}
                   spellbook={c.spellbook}
+                  alignment={c.alignment}
                 />
               )}
               {showStaff && (

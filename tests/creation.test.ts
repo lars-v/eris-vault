@@ -81,7 +81,7 @@ describe("race, class and alignment (WW pp. 8-10)", () => {
   });
 });
 
-describe("price list and class limits (WW pp. 9, 17, 19)", () => {
+describe("price list and class limits (WW pp. 9, 17, 21)", () => {
   it("has the p. 17 weapons, armor and gear, with p. 18 weights", () => {
     expect(CATALOG.filter((i) => i.category === "weapon")).toHaveLength(26);
     expect(CATALOG.filter((i) => i.category === "armor")).toHaveLength(6);

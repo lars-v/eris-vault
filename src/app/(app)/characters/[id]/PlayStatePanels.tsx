@@ -2,8 +2,10 @@
 
 import { startTransition, useActionState, useOptimistic, useState, type FormEvent, type ReactNode } from "react";
 import { Panel } from "@/components/ui";
+import { ABILITY_NAMES } from "@/lib/rules/abilities";
+import { applyDrain, currentScore, DRAINABLE, DRAINERS, drainedOut, RECOVERY_PER_DAY, type DrainChange, type Drainable } from "@/lib/rules/energy-drain";
 import { applyHpChange, COIN_MAX, GP_MIN, HP_LIMIT, HP_MIN, hpCondition, type HpChange } from "@/lib/rules/overrides";
-import { changeHitPoints, setCoins, type StatResult } from "../stat-actions";
+import { changeDrain, changeHitPoints, setCoins, type StatResult } from "../stat-actions";
 
 const idle: StatResult = { error: null, at: 0 };
 const inputCls =
@@ -347,6 +349,176 @@ export function CoinsPanel({ id, gp, sp, cp, canEdit }: { id: string; gp: number
           ))}
         </div>
       )}
+    </Panel>
+  );
+}
+
+/**
+ * Energy drain (WW p. 56): points of Strength and Constitution drained by
+ * undead, kept beside the scores and recovered 1 a day. Who may change them
+ * follows hit points: the player on an approved character; Jay and admins on
+ * submitted ones too.
+ */
+export function EnergyDrainPanel({
+  id,
+  scores,
+  drained,
+  canEdit,
+}: {
+  id: string;
+  scores: Record<Drainable, number | null>;
+  drained: Record<Drainable, number>;
+  canEdit: boolean;
+}) {
+  const [state, action, pending] = useActionState(changeDrain, idle);
+  const [editing, setEditing] = useState(false);
+  const [ability, setAbility] = useState<Drainable>("con");
+  const [amount, setAmount] = useState("");
+  useCloseOnSuccess(state, () => {
+    setEditing(false);
+    setAmount("");
+  });
+
+  const any = DRAINABLE.some((a) => drained[a] > 0);
+  const typed = amount.trim() === "" ? NaN : Number(amount);
+  const label = (mode: DrainChange["mode"], word: string) => {
+    if (Number.isNaN(typed)) return word;
+    const next = applyDrain(scores[ability], drained[ability], { ability, mode, amount: typed });
+    const score = scores[ability];
+    return typeof next === "number" && score !== null ? `${word}: ${currentScore(score, next)} left` : word;
+  };
+
+  return (
+    <Panel
+      title="Energy drain"
+      aside={
+        canEdit && !editing ? (
+          <button type="button" onClick={() => setEditing(true)} className={editBtn}>
+            Change
+          </button>
+        ) : (
+          "WW p. 56"
+        )
+      }
+    >
+      {any ? (
+        <ul className="flex flex-col gap-1.5">
+          {DRAINABLE.filter((a) => drained[a] > 0).map((a) => {
+            const score = scores[a];
+            return (
+              <li key={a} className="flex flex-col gap-0.5">
+                <span className="text-sm">
+                  {ABILITY_NAMES[a]} {score ?? "?"}, <span className="text-ember">{drained[a]} drained</span>
+                  {score !== null && (
+                    <>
+                      : <span className="font-mono">{currentScore(score, drained[a])}</span> now
+                    </>
+                  )}
+                </span>
+                {drainedOut(score, drained[a]) && (
+                  <span role="alert" className="text-sm text-ember">
+                    Drained to 0: &quot;A character drained to 0 in a score is lost, and becomes an undead of the given type.&quot;
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted">Nothing drained.</p>
+      )}
+      {any && (
+        <p className="text-xs text-subtle">
+          Scores recover at a rate of {RECOVERY_PER_DAY} per day. Bonuses and penalties still come from the full score until Jay rules (drain-modifiers).
+        </p>
+      )}
+      {!editing && <Problem text={state.error} />}
+      {editing && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const submitter = (e.nativeEvent as SubmitEvent).submitter;
+            const fd = new FormData(e.currentTarget, submitter instanceof HTMLButtonElement ? submitter : null);
+            startTransition(() => action(fd));
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setEditing(false);
+          }}
+          className="flex flex-col gap-2 border-t border-rule pt-3"
+        >
+          <input type="hidden" name="id" value={id} />
+          <fieldset className="flex flex-col gap-1.5">
+            <legend className="text-[13px] text-muted">Which score?</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {DRAINABLE.map((a) => (
+                <label
+                  key={a}
+                  className={`flex min-h-11 cursor-pointer items-center justify-center rounded-xl border px-2 text-sm font-semibold ${
+                    ability === a ? "border-lime text-lime" : "border-line-2 text-soft"
+                  }`}
+                >
+                  <input type="radio" name="ability" value={a} checked={ability === a} onChange={() => setAbility(a)} className="sr-only" />
+                  {ABILITY_NAMES[a]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label htmlFor={`drain-amount-${id}`} className="text-[13px] text-muted">
+            How many points?
+          </label>
+          <input
+            id={`drain-amount-${id}`}
+            name="amount"
+            type="number"
+            inputMode="numeric"
+            required
+            step={1}
+            min={1}
+            max={18}
+            autoFocus
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            className={inputCls}
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="submit"
+              name="mode"
+              value="drain"
+              disabled={pending}
+              className="min-h-11 rounded-xl border border-ember-edge px-1 text-sm font-semibold text-ember hover:bg-ember-wash disabled:opacity-60"
+            >
+              {label("drain", "Drain")}
+            </button>
+            <button
+              type="submit"
+              name="mode"
+              value="recover"
+              disabled={pending || drained[ability] === 0}
+              className="min-h-11 rounded-xl bg-lime px-1 text-sm font-semibold text-lime-ink hover:brightness-110 disabled:opacity-40"
+            >
+              {label("recover", "Recover")}
+            </button>
+          </div>
+          <Problem text={state.error} />
+          <button type="button" onClick={() => setEditing(false)} className="self-start text-sm text-muted underline-offset-4 hover:underline">
+            Done
+          </button>
+        </form>
+      )}
+      <details className="text-xs text-subtle">
+        <summary className="cursor-pointer">What drains what (WW p. 56)</summary>
+        <ul className="mt-2 flex flex-col gap-1">
+          {DRAINERS.map((d) => (
+            <li key={d.who}>
+              {d.who} drain {d.dice} {ABILITY_NAMES[d.ability]}.
+            </li>
+          ))}
+          <li>Scores recover at a rate of {RECOVERY_PER_DAY} per day.</li>
+          <li>A character drained to 0 in a score is lost, and becomes an undead of the given type.</li>
+          <li>Jay&apos;s ruling: no level drain, only this. A wight&apos;s hit takes as many hit points as the Constitution it drains (drain-hp-current).</li>
+        </ul>
+      </details>
     </Panel>
   );
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  castsReversed,
   checkPrepared,
   knownSpells,
   maxSpellLevel,
@@ -12,62 +13,131 @@ import {
   spellsFor,
 } from "@/lib/rules/spells";
 
-describe("spells per day (Woundwort's Warren pp. 7-8)", () => {
-  it("magic-user rows", () => {
-    expect(spellSlots("magic-user", 1, 10)).toEqual([1, 0, 0, 0, 0]);
-    expect(spellSlots("magic-user", 3, 10)).toEqual([3, 1, 0, 0, 0]);
-    expect(spellSlots("magic-user", 9, 10)).toEqual([4, 3, 3, 2, 1]);
-    expect(spellSlots("magic-user", 10, 10)).toEqual([4, 4, 3, 3, 2]);
+const z = (n: number) => Array<number>(n).fill(0);
+
+describe("spells per day (Woundwort's Warren pp. 7-8, 26-27)", () => {
+  it("magic-user rows, one column per spell level to 9th", () => {
+    expect(spellSlots("magic-user", 1, 10)).toEqual([1, ...z(8)]);
+    expect(spellSlots("magic-user", 3, 10)).toEqual([3, 1, ...z(7)]);
+    expect(spellSlots("magic-user", 9, 10)).toEqual([4, 3, 3, 2, 1, ...z(4)]);
+    expect(spellSlots("magic-user", 10, 10)).toEqual([4, 4, 3, 3, 2, ...z(4)]);
+  });
+
+  it("the Magic-User Stat Table carries on to 22nd level (WW p. 26)", () => {
+    expect(spellSlots("magic-user", 12, 10)).toEqual([4, 4, 4, 4, 4, 1, 0, 0, 0]);
+    expect(spellSlots("magic-user", 18, 10)).toEqual([6, 6, 6, 6, 6, 6, 2, 2, 1]);
+    expect(spellSlots("magic-user", 22, 10)).toEqual([8, 8, 8, 8, 8, 8, 4, 3, 3]);
   });
 
   it("Intelligence adds nothing to a magic-user's spells per day", () => {
-    expect(spellSlots("magic-user", 1, 18)).toEqual([1, 0, 0, 0, 0]);
+    expect(spellSlots("magic-user", 1, 18)).toEqual([1, ...z(8)]);
   });
 
-  it("cleric rows", () => {
-    expect(spellSlots("cleric", 1, 10)).toEqual([0, 0, 0, 0, 0]);
-    expect(spellSlots("cleric", 4, 10)).toEqual([2, 1, 0, 0, 0]);
-    expect(spellSlots("cleric", 7, 10)).toEqual([2, 2, 2, 1, 1]);
-    expect(spellSlots("cleric", 10, 10)).toEqual([3, 3, 3, 3, 3]);
+  it("cleric rows, one column per spell level to 7th", () => {
+    expect(spellSlots("cleric", 1, 10)).toEqual(z(7));
+    expect(spellSlots("cleric", 4, 10)).toEqual([2, 1, ...z(5)]);
+    expect(spellSlots("cleric", 7, 10)).toEqual([2, 2, 2, 1, 1, 0, 0]);
+    expect(spellSlots("cleric", 10, 10)).toEqual([3, 3, 3, 3, 3, 0, 0]);
+  });
+
+  it("the Cleric Stat Table carries on to 20th level (WW p. 27)", () => {
+    expect(spellSlots("cleric", 12, 10)).toEqual([4, 4, 4, 4, 4, 1, 0]);
+    expect(spellSlots("cleric", 17, 10)).toEqual([7, 7, 7, 6, 6, 3, 1]);
+    expect(spellSlots("cleric", 20, 10)).toEqual([8, 8, 8, 8, 8, 5, 2]);
   });
 
   it("a cleric's Wisdom bonus adds 1st-level spells (WW p. 5)", () => {
-    expect(spellSlots("cleric", 1, 15)).toEqual([1, 0, 0, 0, 0]);
+    expect(spellSlots("cleric", 1, 15)).toEqual([1, ...z(6)]);
     // Jay's ruling cleric-l1-scroll: one spell at 1st level, even with Wis 18.
-    expect(spellSlots("cleric", 1, 18)).toEqual([1, 0, 0, 0, 0]);
-    expect(spellSlots("cleric", 2, 18)).toEqual([3, 0, 0, 0, 0]);
+    expect(spellSlots("cleric", 1, 18)).toEqual([1, ...z(6)]);
+    expect(spellSlots("cleric", 2, 18)).toEqual([3, ...z(6)]);
     // Liz: a 4th-level Vicar with a +1 Wisdom bonus has 3 1st-level and 1 2nd-level spell.
-    expect(spellSlots("cleric", 4, 16)).toEqual([3, 1, 0, 0, 0]);
+    expect(spellSlots("cleric", 4, 16)).toEqual([3, 1, ...z(5)]);
   });
 
   it("a Wisdom penalty takes nothing away (Jay's ruling cleric-wis-penalty)", () => {
-    expect(spellSlots("cleric", 2, 5)).toEqual([1, 0, 0, 0, 0]);
+    expect(spellSlots("cleric", 2, 5)).toEqual([1, ...z(6)]);
   });
 
   it("rejects levels off the table", () => {
     expect(() => spellSlots("cleric", 0, 10)).toThrow();
-    expect(() => spellSlots("magic-user", 11, 10)).toThrow();
+    expect(() => spellSlots("cleric", 21, 10)).toThrow();
+    expect(() => spellSlots("magic-user", 23, 10)).toThrow();
+  });
+
+  it("each row has a column for every spell level on the class's list", () => {
+    for (const cls of ["magic-user", "cleric"] as const) {
+      for (let l = 1; l <= (cls === "cleric" ? 20 : 22); l++) expect(spellSlots(cls, l, 10)).toHaveLength(maxSpellLevel(cls));
+    }
   });
 });
 
-describe("spell lists (Woundwort's Warren p. 26)", () => {
+describe("spell lists (Woundwort's Warren pp. 28-29)", () => {
   it("has every spell on the house lists", () => {
-    expect([1, 2, 3, 4, 5, 6].map((l) => spellsFor("magic-user", l).length)).toEqual([10, 12, 15, 12, 14, 12]);
-    expect([1, 2, 3, 4, 5].map((l) => spellsFor("cleric", l).length)).toEqual([6, 6, 6, 6, 7]);
-    expect(maxSpellLevel("magic-user")).toBe(6);
-    expect(maxSpellLevel("cleric")).toBe(5);
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9].map((l) => spellsFor("magic-user", l).length)).toEqual([12, 16, 19, 16, 16, 16, 9, 8, 10]);
+    expect([1, 2, 3, 4, 5, 6, 7].map((l) => spellsFor("cleric", l).length)).toEqual([6, 7, 7, 6, 7, 6, 10]);
+    expect(maxSpellLevel("magic-user")).toBe(9);
+    expect(maxSpellLevel("cleric")).toBe(7);
   });
 
   it("keys are unique and say the class", () => {
     expect(new Set(SPELLS.map((s) => s.key)).size).toBe(SPELLS.length);
-    expect(spell("mu:sleep")).toMatchObject({ name: "Sleep", cls: "magic-user", level: 1 });
+    expect(spell("mu:sleep")).toMatchObject({ name: "Sleep", cls: "magic-user", level: 1, greyhawk: false, chaoticReverse: false });
     expect(spell("cl:light")).toMatchObject({ name: "Light", cls: "cleric", level: 1 });
     expect(spell("mu:light")).toMatchObject({ cls: "magic-user" });
     expect(spell("cl:silence-15-radius")).toMatchObject({ name: "Silence 15' Radius", level: 2 });
   });
 
-  it("Snake Charm and Prayer are not on the cleric list", () => {
-    expect(SPELLS.some((s) => s.name === "Snake Charm" || s.name === "Prayer")).toBe(false);
+  it("keeps the keys spellbooks already hold", () => {
+    expect(spell("mu:dispel-magic")).toMatchObject({ name: "Dispel Magic", level: 3 });
+    expect(spell("mu:protection-chaos-10-r")).toMatchObject({ level: 3 });
+    expect(spell("cl:protection-chaos-10-r")).toMatchObject({ level: 4 });
+  });
+
+  it("marks the spells WW stars as Greyhawk spells, all at the end of each level", () => {
+    expect(SPELLS.filter((s) => s.greyhawk)).toHaveLength(65);
+    expect(spell("mu:shield")).toMatchObject({ level: 1, greyhawk: true });
+    expect(spell("mu:ventriloquism")).toMatchObject({ name: "Ventriloquism", level: 1, greyhawk: true });
+    expect(spell("cl:snake-charm")).toMatchObject({ level: 2, greyhawk: true });
+    expect(spell("cl:prayer")).toMatchObject({ level: 3, greyhawk: true });
+    expect(spell("mu:power-word-kill")).toMatchObject({ name: "Power Word Kill", level: 9 });
+    for (const cls of ["magic-user", "cleric"] as const) {
+      for (let l = 1; l <= maxSpellLevel(cls); l++) {
+        const marks = spellsFor(cls, l).map((s) => s.greyhawk);
+        expect(marks).toEqual([...marks].sort((a, b) => Number(a) - Number(b)));
+      }
+    }
+    // The levels Greyhawk adds have no other spells.
+    expect([7, 8, 9].every((l) => spellsFor("magic-user", l).every((s) => s.greyhawk))).toBe(true);
+    expect([6, 7].every((l) => spellsFor("cleric", l).every((s) => s.greyhawk))).toBe(true);
+  });
+
+  it("Extension III is 6th level, as the list has it (pending ruling extension-iii-level)", () => {
+    expect(spell("mu:extension-iii")).toMatchObject({ level: 6 });
+  });
+
+  it("marks the underlined cleric spells, which a chaotic cleric casts reversed", () => {
+    const underlined = SPELLS.filter((s) => s.chaoticReverse);
+    expect(underlined.every((s) => s.cls === "cleric")).toBe(true);
+    expect(underlined.map((s) => s.name)).toEqual([
+      "Cure Light Wounds",
+      "Light",
+      "Purify Food and Drink",
+      "Bless",
+      "Continual Light",
+      "Cure Disease",
+      "Cure Serious Wounds",
+      "Dispel Chaos",
+      "Raise Dead",
+      "Raise Dead Fully",
+      "Restoration",
+    ]);
+    const bless = spell("cl:bless")!;
+    expect(castsReversed(bless, "chaotic")).toBe(true);
+    expect(castsReversed(bless, "neutral")).toBe(false);
+    expect(castsReversed(bless, "lawful")).toBe(false);
+    expect(castsReversed(bless, null)).toBe(false);
+    expect(castsReversed(spell("cl:find-traps")!, "chaotic")).toBe(false);
   });
 });
 

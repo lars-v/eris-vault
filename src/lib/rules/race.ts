@@ -17,16 +17,16 @@ import { CLASS_NAMES, RACE_CLASSES } from "./advancement";
  *   weapon; stones hurled at +2, a fist-sized rock for 1d3.
  * - Sight in the dark (WW p. 10): player characters, "including elves,
  *   dwarves, and halflings", have none, except the dwarf's roll.
- * - Searching (WW p. 37): secret doors 1-2 in 6, elves 1-4 and 2 in 6 just
+ * - Searching (WW p. 60): secret doors 1-2 in 6, elves 1-4 and 2 in 6 just
  *   passing within 10 feet; traps 1 in 6, dwarves 1-2, with 4 in 6 for
  *   stonework traps and 2 in 6 to notice such constructions within 10 feet.
  * - Languages (WW p. 11): everyone knows the common tongue. WW gives no race
  *   its own tongues, setting aside Men & Magic pp. 7-8.
  */
 export const RACE_SOURCE: Record<Exclude<Race, "human">, string> = {
-  dwarf: "WW pp. 9-10, 37",
-  elf: "WW pp. 10, 37",
-  halfling: "WW pp. 10, 37",
+  dwarf: "WW pp. 9-10, 60",
+  elf: "WW pp. 10, 60",
+  halfling: "WW pp. 10, 60",
 };
 
 export type RaceFeature = { text: string; source: string };
@@ -58,7 +58,7 @@ export function raceFeatures(race: Race): RaceFeature[] {
         },
         {
           text: "Finds traps on 1-2 in 6 when searching, stonework traps on 4 in 6, and notices such construction on 2 in 6 just passing within 10 feet.",
-          source: "WW p. 37",
+          source: "WW p. 60",
         },
         { text: "Can usually tell the approximate value of found gems.", source: "WW p. 9" },
       ];
@@ -70,7 +70,7 @@ export function raceFeatures(race: Race): RaceFeature[] {
         },
         {
           text: "Finds secret doors and passages on 1-4 in 6 when searching, and notices them on 2 in 6 just passing within 10 feet.",
-          source: "WW p. 37",
+          source: "WW p. 60",
         },
         noDarkSight,
       ];

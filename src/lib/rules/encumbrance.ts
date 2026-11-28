@@ -1,6 +1,6 @@
 /**
  * Encumbrance bands and base move.
- * Source: Woundwort's Warren p. 16 (Encumbrance has these effects) and p. 47
+ * Source: Woundwort's Warren p. 16 (Encumbrance has these effects) and p. 60
  * (Movement Rates Table). Per-item units come from p. 18 (see CATALOG in
  * equipment.ts); imported items carry the units entered from the sheet.
  * Campaign ruling: magic gear counts 0.
@@ -16,7 +16,7 @@ export const BANDS: Band[] = [
   { name: "Prohibited", min: 26, max: null, move: null },
 ];
 
-export const ENCUMBRANCE_SOURCE = "Woundwort's Warren pp. 16, 47";
+export const ENCUMBRANCE_SOURCE = "Woundwort's Warren pp. 16, 60";
 
 /** encUnits null = not known (an imported item with no weight entered); never guessed. */
 export type CarriedItem = { encUnits: number | null; quantity: number; isMagic: boolean; location: string };

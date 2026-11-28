@@ -1,5 +1,6 @@
 // Browser check for spell text (src/lib/rules/spell-text.ts): tapping a spell
-// name opens what Men & Magic and WW say. Not part of `npm test`.
+// name opens what Woundwort's Warren says, and the lists carry the book's marks
+// (Greyhawk spells, a chaotic cleric's reversed spells). Not part of `npm test`.
 //
 // Runs against a local server with seeded sessions (see CLAUDE.md, "Local
 // Postgres for browser testing"): `tok-pat` owns the test characters, `tok-jay`
@@ -49,18 +50,35 @@ const as = async (token, viewport) => {
 };
 const shot = async (page, name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png` });
 
-/** Opens the full spell list on a character sheet and taps one spell. */
-async function open(page, id, spellName) {
+/**
+ * Opens the full spell list on a character sheet and taps one spell. `button`
+ * is the chip's accessible name when it differs from the spell's name (a
+ * Greyhawk spell reads "Greyhawk spell: Shield", a reversed one "Bless reversed").
+ */
+async function open(page, id, spellName, button = spellName) {
   if (!page.url().endsWith(`/characters/${id}`)) await page.goto(`${BASE}/characters/${id}`);
+  // A cleric's whole list folds away; a magic-user's sheet shows the spellbook.
   const list = page.locator("details", { has: page.locator("summary", { hasText: /spells · \d+/ }) });
-  await list.waitFor();
-  if (!(await list.evaluate((d) => d.open))) await list.locator("summary").click();
-  await list.getByRole("button", { name: spellName, exact: true }).click();
+  const book = page.getByRole("region", { name: "Spellbook" });
+  const scope = id === cl ? list : book;
+  await scope.waitFor();
+  if (scope === list && !(await list.evaluate((d) => d.open))) await list.locator("summary").click();
+  await scope.getByRole("button", { name: button, exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: spellName });
   await dialog.waitFor();
   await dialog.getByText("Loading the spell text").waitFor({ state: "detached" });
   return dialog;
 }
+const close = async (d) => {
+  await d.getByRole("button", { name: "Close" }).click();
+  await d.waitFor({ state: "detached" });
+};
+
+const [{ alignment: clericAlignment }] = await sql`select alignment from characters where id = ${cl}`;
+// The magic-user's sheet shows only its spellbook, so the spells opened below go in it for the run.
+const [{ spellbook: bookBefore }] = await sql`select spellbook from characters where id = ${mu}`;
+const BOOK = ["mu:sleep", "mu:magic-missile", "mu:shield", "mu:lightning-bolt", "mu:confusion", "mu:contact-higher-plane", "mu:extension-iii"];
+await sql`update characters set spellbook = ${[...new Set([...bookBefore, ...BOOK])]} where id = ${mu}`;
 
 try {
   // Signed out: the text stays behind sign-in.
@@ -71,22 +89,28 @@ try {
   assert.equal((await pat.request.get(`${BASE}/api/spells/mu%3Anope`)).status(), 404);
   assert.equal((await pat.request.get(`${BASE}/api/spells/..%2F..%2Fetc`)).status(), 404);
 
-  // Sleep: Men & Magic p. 23, then the WW p. 25 note, then WW p. 23 for every spell.
+  // Sleep: the WW p. 31 description, then WW p. 25 for every spell.
   let d = await open(pat, mu, "Sleep");
   await d.getByText("Magic-user spell · 1st level").waitFor();
-  await d.getByText("A Sleep spell affects from 2-16 1st-level types").waitFor();
-  await d.getByText("Men & Magic p. 23").waitFor();
-  await d.getByText("Woundwort's Warren p. 25 · house rules").waitFor();
-  await d.getByText("The caster may specify the target(s) of this spell").waitFor();
+  await d.getByText(/^A sleep spell affects from 2-16 1st level types/).waitFor();
+  await d.getByText("Woundwort's Warren p. 31").waitFor();
+  await d.getByText(/The caster may specify the target\(s\) of this spell/).waitFor();
   await d.getByText(/A saving throw versus magic is allowed against any spell/).waitFor();
+  assert.equal(await d.getByText("Men & Magic", { exact: false }).filter({ hasNotText: "Volume 1" }).count(), 0);
   await shot(pat, "sleep");
-  await d.getByRole("button", { name: "Close" }).click();
-  await d.waitFor({ state: "detached" });
+  await close(d);
 
-  // Lightning Bolt points to Fire Ball for its damage.
+  // The magic-user list runs to 9th level now (WW p. 28), Greyhawk spells starred.
+  await pat.getByRole("button", { name: "Edit spellbook" }).click();
+  await pat.getByText(/^9th level · \d+ of 10$/).waitFor();
+  await pat.getByRole("button", { name: "Greyhawk spell: Wish" }).waitFor();
+  await shot(pat, "spellbook-edit");
+  await pat.getByRole("button", { name: "Done" }).click();
+
+  // Lightning Bolt is built on Fireball.
   d = await open(pat, mu, "Lightning Bolt");
-  await d.getByText("Text it refers to").waitFor();
-  await d.getByText("A missile which springs from the finger of the Magic-User.").waitFor();
+  await d.getByText("Text it is built on").waitFor();
+  await d.getByText(/^A missile which springs from the finger of the Magic-User\./).waitFor();
   await pat.keyboard.press("Escape");
   await d.waitFor({ state: "detached" });
 
@@ -100,46 +124,62 @@ try {
   await pat.mouse.click(5, 5);
   await d.waitFor({ state: "detached" });
 
-  // Magic Missile: WW points to a book the vault doesn't have; the player waits on Jay.
+  // Magic Missile has its own WW text now, and waits on no ruling.
   d = await open(pat, mu, "Magic Missile");
-  await d.getByText("There is no measurable duration for this spell.").waitFor();
-  await d.getByText(/sends this spell to\s*Moldvay D&D Basic Rulebook p\. B16/).waitFor();
-  await d.getByText("Waiting on Jay's ruling (spell-text-missing).").waitFor();
-  await shot(pat, "magic-missile");
-  await d.getByRole("button", { name: "Close" }).click();
+  await d.getByText(/There is no measurable duration for this spell\./).waitFor();
+  assert.equal(await d.getByText(/Waiting on Jay/).count(), 0);
+  await close(d);
 
-  // Cleric spells: "same as that for Magic-Users" brings the magic-user text along.
+  // A Greyhawk spell: starred on the list, the footnote, and the pending ruling.
+  d = await open(pat, mu, "Shield", "Greyhawk spell: Shield");
+  await d.getByText("*: Spells optionally available from Supplement I: Greyhawk.").waitFor();
+  await d.getByText("Waiting on Jay's ruling (greyhawk-spells).").waitFor();
+  await shot(pat, "shield");
+  await close(d);
+
+  // Cleric spells have their own text.
   d = await open(pat, cl, "Light");
   await d.getByText("Cleric spell · 1st level").waitFor();
-  await d.getByText("This spell is the same as that for Magic-Users, except that it has a basic duration of 12 turns.").waitFor();
-  await d.getByText("A spell to cast light in a circle 3\" in diameter, not equal to full daylight.", { exact: false }).waitFor();
-  await d.getByRole("button", { name: "Close" }).click();
+  await d.getByText(/It lasts for a number of turns equal to 12 \+ the number of levels o the user/).waitFor();
+  await d.getByText("Underlined: Chaotic Clerics will only be able to cast the reversed version of this spell.").waitFor();
+  await close(d);
 
   d = await open(pat, cl, "Create Food and Drink");
-  await d.getByText("Create Food", { exact: true }).waitFor();
-  await d.getByText("Create Water", { exact: true }).waitFor();
-  await d.getByText("Waiting on Jay's ruling (create-food-and-drink).").waitFor();
-  await d.getByRole("button", { name: "Close" }).click();
+  await d.getByText(/creates sustenance and drinkable water/).waitFor();
+  await close(d);
 
   d = await open(pat, cl, "Speak with the Dead");
-  await d.getByText("No campaign book in the vault describes this spell.").waitFor();
-  await d.getByRole("button", { name: "Close" }).click();
+  await d.getByText(/^A spell which allows the user to converse with a dead body/).waitFor();
+  await close(d);
+
+  // A chaotic cleric's underlined spells read "reversed" (WW p. 29).
+  assert.equal(await pat.getByRole("button", { name: "Bless reversed", exact: true }).count(), 0);
+  await sql`update characters set alignment = 'chaotic' where id = ${cl}`;
+  await pat.goto(`${BASE}/characters/${cl}`);
+  d = await open(pat, cl, "Bless", "Bless reversed");
+  await d.getByText(/Priests of Chaos will employ a reversed version of the spell/).waitFor();
+  await close(d);
+  await pat.getByText(/Reversed: "Chaotic Clerics will only be able to cast the reversed version of this spell"/).waitFor();
+  await pat.getByRole("button", { name: "Find Traps", exact: true }).waitFor();
+  await shot(pat, "chaotic-cleric");
+  await sql`update characters set alignment = ${clericAlignment} where id = ${cl}`;
 
   // Prepared spells open the same text.
   const [{ spells_prepared: prepared }] = await sql`select spells_prepared from characters where id = ${mu}`;
   if (prepared.length > 0) {
+    await pat.goto(`${BASE}/characters/${mu}`);
     const card = pat.locator("section", { has: pat.getByRole("heading", { name: "Spells" }) });
     const first = card.locator("ul").first().getByRole("button").first();
-    const name = (await first.textContent()).trim();
     await first.click();
-    await pat.getByRole("dialog", { name }).waitFor();
+    await pat.getByRole("dialog").waitFor();
     await pat.keyboard.press("Escape");
   }
 
   // Jay gets a link to the open ruling instead.
   const jay = await as("tok-jay");
-  d = await open(jay, mu, "Mirror Image");
-  await d.getByRole("link", { name: "Open ruling: spell-text-missing" }).waitFor();
+  d = await open(jay, mu, "Extension III", "Greyhawk spell: Extension III");
+  await d.getByRole("link", { name: "Open ruling: greyhawk-spells" }).waitFor();
+  await d.getByRole("link", { name: "Open ruling: extension-iii-level" }).waitFor();
 
   // Phone width: the dialog fits with a gutter and the page doesn't scroll sideways.
   const phone = await as("tok-pat", { width: 375, height: 740 });
@@ -154,6 +194,8 @@ try {
   assert.equal(rollsAfter, rollsBefore);
   console.log("spell text: all checks passed");
 } finally {
+  await sql`update characters set alignment = ${clericAlignment} where id = ${cl}`;
+  await sql`update characters set spellbook = ${bookBefore} where id = ${mu}`;
   await browser.close();
   await sql.end();
 }

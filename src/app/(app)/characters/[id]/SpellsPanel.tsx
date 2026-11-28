@@ -1,6 +1,8 @@
+import type { Alignment } from "@/db/schema";
 import { Chip, Panel } from "@/components/ui";
 import { abilityModifier } from "@/lib/rules/abilities";
 import {
+  castsReversed,
   checkPrepared,
   knownSpells,
   maxSpellLevel,
@@ -9,6 +11,7 @@ import {
   spell,
   spellSlots,
   spellsFor,
+  type Spell,
   type SpellClass,
 } from "@/lib/rules/spells";
 import { PreparedSpells, type PrepareLevel } from "./PreparedSpells";
@@ -23,6 +26,7 @@ export function SpellsPanel({
   prepared,
   canPrepare,
   spellbook,
+  alignment,
 }: {
   id: string;
   cls: SpellClass;
@@ -33,7 +37,11 @@ export function SpellsPanel({
   canPrepare: boolean;
   /** A magic-user's spellbook (ruling magic-user-spellbook). Ignored for a cleric. */
   spellbook: string[];
+  /** A chaotic cleric casts the underlined spells only in reverse (WW p. 29). */
+  alignment: Alignment | null;
 }) {
+  // The list marks (WW pp. 28-29): Greyhawk spells, and for a chaotic cleric the spells cast reversed.
+  const marks = (s: Spell) => ({ greyhawk: s.greyhawk, reversed: castsReversed(s, alignment) });
   const mu = cls === "magic-user";
   const slots = spellSlots(cls, level, wis);
   const known = knownSpells(cls, spellbook);
@@ -47,19 +55,21 @@ export function SpellsPanel({
     level: l,
     label: ordinal(l),
     slots: slots[l - 1],
-    options: known.filter((s) => s.level === l).map((s) => ({ key: s.key, name: s.name })),
+    options: known.filter((s) => s.level === l).map((s) => ({ key: s.key, name: s.name, ...marks(s) })),
     current: prepared
-      .filter((k) => spell(k)?.level === l)
-      .map((k) => ({ key: k, name: spell(k)?.name ?? k, inBook: inBook.has(k) })),
+      .map((k) => spell(k))
+      .filter((s): s is Spell => s?.level === l)
+      .map((s) => ({ key: s.key, name: s.name, inBook: inBook.has(s.key), ...marks(s) })),
   }));
   const listLevels: SpellListLevel[] = levels.map((l) => ({
     level: l,
     label: ordinal(l),
-    spells: spellsFor(cls, l).map((s) => ({ key: s.key, name: s.name })),
+    spells: spellsFor(cls, l).map((s) => ({ key: s.key, name: s.name, ...marks(s) })),
   }));
+  const anyReversed = cls === "cleric" && spellsFor(cls).some((s) => castsReversed(s, alignment));
 
   return (
-    <Panel title="Spells" aside="Woundwort's Warren pp. 5, 7-8, 26">
+    <Panel title="Spells" aside="Woundwort's Warren pp. 5, 7-8, 25-29">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-muted">Per day:</span>
         {castable.length === 0 ? (
@@ -77,7 +87,16 @@ export function SpellsPanel({
           ? "A magic-user prepares spells from their spellbook, and can add or remove spells at any time (table ruling, 25 Nov 2026). Spells per day still follow WW p. 7."
           : "Every cleric has every spell on the cleric list (table ruling, 16 Nov 2026). Spells per day still follow WW pp. 5 and 8."}
       </p>
-      <p className="text-sm text-muted">Tap a spell name to read it in Men &amp; Magic (pp. 23-34) with the house notes from WW (pp. 25-31).</p>
+      <p className="text-sm text-muted">Tap a spell name to read it in WW (pp. 30-54).</p>
+      <p className="text-sm text-muted">
+        * A Greyhawk spell: &quot;optionally available from Supplement I: Greyhawk&quot; (WW pp. 28-29). For now they are on the lists like any other
+        spell, until Jay rules (greyhawk-spells).
+      </p>
+      {anyReversed && (
+        <p className="text-sm text-muted">
+          Reversed: &quot;Chaotic Clerics will only be able to cast the reversed version of this spell&quot; (WW p. 29). Tap the spell to read its reverse.
+        </p>
+      )}
       {cls === "cleric" && level === 1 && (
         <p className="text-sm text-muted">
           {castable.length === 0

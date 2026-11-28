@@ -134,6 +134,13 @@
       "when": 1795820299558,
       "tag": "0018_class_hit_points",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795884638426,
+      "tag": "0019_energy_drain",
+      "breakpoints": true
     }
   ]
 }

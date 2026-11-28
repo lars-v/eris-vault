@@ -5,7 +5,7 @@ import type { CharacterClass, Race } from "@/db/schema";
  * Encumbrance units from p. 18 (Equipment Encumbrance), read from the page
  * image because the text copy loses the dots: each dot is 1 unit, and a
  * circle is "negligible encumbrance (count as 0)".
- * Weapon classes (small / normal / two-handed) are from WW p. 19, Weapon Damage Table.
+ * Weapon classes (small / normal / two-handed) are from WW p. 21, Weapon Damage Table.
  * Land transport is left out of the starting-kit picker: mounts aren't carried
  * (p. 18 note), so Jay handles them directly.
  */
@@ -49,7 +49,7 @@ const g = (key: string, name: string, cost: number | string, enc: number): Catal
 });
 
 export const CATALOG: CatalogItem[] = [
-  // Weapons (WW p. 17, enc p. 18); class from WW p. 19 where the damage table lists it.
+  // Weapons (WW p. 17, enc p. 18); class from WW p. 21 where the damage table lists it.
   w("arrow-silver", "Arrow (1, silver tipped)", 5, 0, "normal"),
   w("arrows-score", "Arrows (1 score)", 5, 1, "normal"),
   w("bastard-sword", "Bastard Sword", 13, 2, "normal"),
@@ -222,7 +222,7 @@ const AMMO_OR_LAUNCHER = new Set([
 ]);
 /**
  * Weapons a cleric may use (Jay's ruling cleric-edged-weapons): the damage
- * table (WW p. 19) weapons with no edge, and the sling with its stones. Bows,
+ * table (WW p. 21) weapons with no edge, and the sling with its stones. Bows,
  * crossbows, arrows and bolts are out (Men & Magic p. 7: "no arrows!"), and so
  * are spears and pole-arms, which have blades or points.
  */
@@ -237,7 +237,7 @@ const CLASS_EXTRAS = new Set(["thieves-tools", "holy-symbol-wood", "holy-symbol-
  * - Fighting-men (dwarves, halflings, elves in that class) and clerics: plate mail and shield.
  * - Thieves: leather armor, no shield (WW p. 9); thieves' tools.
  * - Magic-users: no armor (left to Jay); human magic-users get a dagger and a
- *   spellbook (Men & Magic p. 6; WW p. 23: first-level magic-users have a spellbook).
+ *   spellbook (Men & Magic p. 6; WW p. 25: first-level magic-users have a spellbook).
  * - Clerics: a non-edged melee weapon (cleric-edged-weapons); a wooden holy symbol.
  */
 export function randomKitKeys(w: Wielder, rand: () => number = Math.random): string[] {

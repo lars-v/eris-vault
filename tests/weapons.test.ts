@@ -13,7 +13,7 @@ const item = (name: string, over: Partial<WeaponItem> = {}): WeaponItem => ({
 const opts = { str: 10, dex: 10, race: "human" as const, wielder: null };
 const row = (t: ReturnType<typeof weaponTable>, name: string, use = "melee") => t.rows.find((r) => r.name === name && r.use === use)!;
 
-describe("Weapon Damage by Weapon Class (WW p. 19)", () => {
+describe("Weapon Damage by Weapon Class (WW p. 21)", () => {
   it("gives small 1d6-1, normal 1d6, two-handed 1d6+1", () => {
     const t = weaponTable([item("Short Sword"), item("Long Sword"), item("Battle Axe")], opts);
     expect(t.rows.map((r) => [r.name, r.size, r.damage])).toEqual([
@@ -49,7 +49,7 @@ describe("Weapon Damage by Weapon Class (WW p. 19)", () => {
   it("shows the bastard sword used two-handed", () => {
     const t = weaponTable([item("Bastard Sword")], { ...opts, str: 16 });
     expect(row(t, "Bastard Sword").damage).toBe("1d6+1");
-    expect(row(t, "Bastard Sword").notes[0].text).toBe("Used two-handed: 1d6+2 (WW p. 19).");
+    expect(row(t, "Bastard Sword").notes[0].text).toBe("Used two-handed: 1d6+2 (WW p. 21).");
   });
 
   it("follows Monsters & Treasure pp. 30-31 on magic weapons", () => {
