@@ -208,6 +208,11 @@ export const RULING_EXAMPLES: Record<string, RulingExample[]> = {
     { answer: "No. Roll again on the same table." },
     { answer: "Jay decides each time." },
   ],
+  "dmg-unrolled-numbers": [
+    { answer: "Jay sets each one from the page.", basis: NOW },
+    { answer: "Roll evenly across the printed range, for example 19-24 charges as 18 + 1d6." },
+    { answer: "Roll evenly across the printed range, and for the Chime of Opening use the 20 + d6 × 10 as printed." },
+  ],
   "starting-cursed-item": [
     { answer: "The player sees what was rolled, and Jay picks a cursed scroll's curse when it is read.", basis: NOW },
     { answer: "Only Jay sees a cursed item's nature; the player's sheet shows what it seems to be." },
