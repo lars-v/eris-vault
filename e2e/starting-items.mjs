@@ -18,6 +18,8 @@
 //    two-handed sword slipped into the form.
 // 4. Once submitted, a change of pick goes in Jay's audit log.
 // 5. A rolled pick is final: the picker is gone.
+// 6. Real rolls on the DMG tables: cancelling the confirm changes nothing;
+//    rolling logs one `magic-item` roll first, puts the item on, and locks it.
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import postgres from "postgres";
@@ -75,9 +77,8 @@ try {
   const s = step6(pat);
   await s.waitFor();
   for (const label of ["A random scroll", "A roll on the miscellaneous magic table"]) {
-    assert.ok(await s.getByRole("radio", { name: label }).isDisabled(), `${label} should be shut`);
+    assert.ok(await s.getByRole("radio", { name: label }).isEnabled(), `${label} should be open`);
   }
-  assert.ok(await s.getByText("This roll opens once the DMG tables are in the vault").first().isVisible());
   assert.ok(await s.getByRole("radio", { name: "A +1 shield" }).isEnabled());
   assert.ok(await s.getByRole("button", { name: "Pick one first" }).isDisabled());
   if (SHOTS) await s.screenshot({ path: `${SHOTS}/step6-empty.png` });
@@ -178,6 +179,37 @@ try {
   assert.equal(await step6(pat).getByRole("radio").count(), 0, "a rolled pick has no picker");
   await pat.goto(`${BASE}/rolls`);
   await pat.getByText("Starting magic item").first().waitFor();
+
+  /* ---------- 6. Real rolls on the DMG tables ---------- */
+  for (const [label, kind, title] of [
+    ["A roll on the miscellaneous magic table", "misc-magic", "Miscellaneous magic, DMG pp. 121-124"],
+    ["A random scroll", "scroll", "Scroll, DMG p. 121"],
+  ]) {
+    const who = await draft(`E2E Roll ${kind} ${stamp}`, "magic-user");
+    await pat.goto(`${BASE}/characters/${who}/build`);
+    await step6(pat).getByRole("radio", { name: label }).check({ force: true });
+    // Cancel first: nothing is rolled.
+    pat.once("dialog", (d) => d.dismiss());
+    await step6(pat).getByRole("button", { name: "Roll it" }).click();
+    await new Promise((r) => setTimeout(r, 1000));
+    assert.equal((await state(who)).starting_item, null, "a cancelled roll changes nothing");
+    assert.equal((await sql`select count(*)::int as n from rolls where character_id = ${who}`)[0].n, 0);
+    // Then roll.
+    pat.once("dialog", (d) => d.accept());
+    await step6(pat).getByRole("button", { name: "Roll it" }).click();
+    await until(`the ${kind} roll`, async () => (await state(who)).starting_item_roll_id !== null);
+    const st = await state(who);
+    assert.equal(st.starting_item, kind);
+    const [logged] = await sql`select purpose, formula, dice from rolls where id = ${st.starting_item_roll_id}`;
+    assert.equal(logged.purpose, "magic-item");
+    assert.ok(logged.formula.startsWith(`${title}: `), logged.formula);
+    const [got] = await sql`select name, is_magic, notes from inventory where id = ${st.starting_item_inventory_id}`;
+    assert.ok(got && got.is_magic, "the rolled item is on the gear list, magic");
+    await step6(pat).getByText(`Your pick: ${got.name}`).waitFor();
+    assert.equal(await step6(pat).getByRole("radio").count(), 0, "a rolled pick is final");
+    console.log(`  rolled ${kind}: ${got.name} | ${got.notes} | ${logged.formula}`);
+    if (SHOTS) await step6(pat).screenshot({ path: `${SHOTS}/step6-${kind}.png` });
+  }
 
   console.log("starting-items: all checks passed");
 } finally {

@@ -28,7 +28,8 @@ import { checkXpSplit, classRecordsFor, keepsEveryClass, switchProblem } from "@
 import { neutralClericBlocked } from "@/lib/rules/levelup";
 import { playStateOpen } from "@/lib/rules/overrides";
 import { catalogItem, checkKit, kindFor, randomKitKeys } from "@/lib/rules/equipment";
-import { changeProblem, planStartingItem, wieldersFor } from "@/lib/rules/starting-items";
+import { changeProblem, isRolledChoice, isStartingChoice, planStartingItem, ROLLED_CHOICE_SHUT, ROLLED_CHOICES_OPEN, wieldersFor } from "@/lib/rules/starting-items";
+import { rollMiscMagic, rollScroll } from "@/lib/rules/starting-rolls";
 import { planDrain } from "@/lib/rules/drain";
 import { changedFromSheet, importFlags } from "@/lib/rules/import";
 import { draftFromFields, matchCatalog, readPdfFields, SHEET_MAX_BYTES, sniffSheetType } from "@/lib/sheets";
@@ -465,8 +466,20 @@ async function pickStartingItemImpl(formData: FormData) {
     const problem = changeProblem({ choice: c.startingItem, rollId: c.startingItemRollId });
     if (problem) throw new Error(problem);
     const classes = await tx.select({ cls: characterClasses.class }).from(characterClasses).where(eq(characterClasses.characterId, id));
-    const item = planStartingItem(choice, key, wieldersFor(c, classes.map((k) => k.cls)));
-    if (typeof item === "string") throw new Error(item);
+    // A rolled pick: the server rolls the whole chain on the DMG tables, and the
+    // roll is logged before the item touches the character. It is final.
+    let rollId: string | null = null;
+    let item;
+    if (isStartingChoice(choice) && isRolledChoice(choice)) {
+      if (classes.length === 0) throw new Error("Choose a class first, so the item fits it.");
+      if (!ROLLED_CHOICES_OPEN[choice as "scroll" | "misc-magic"]) throw new Error(ROLLED_CHOICE_SHUT);
+      const rolled = choice === "scroll" ? rollScroll() : rollMiscMagic();
+      rollId = await recordRoll(tx, viewer, id, "magic-item", rolled.roll);
+      item = rolled.item;
+    } else {
+      item = planStartingItem(choice, key, wieldersFor(c, classes.map((k) => k.cls)));
+      if (typeof item === "string") throw new Error(item);
+    }
     if (c.startingItemInventoryId) {
       await tx.delete(inventory).where(and(eq(inventory.id, c.startingItemInventoryId), eq(inventory.characterId, id)));
     }
@@ -476,7 +489,7 @@ async function pickStartingItemImpl(formData: FormData) {
       : [null];
     await tx
       .update(characters)
-      .set({ startingItem: choice, startingItemRollId: null, startingItemInventoryId: row?.id ?? null, updatedAt: new Date() })
+      .set({ startingItem: choice, startingItemRollId: rollId, startingItemInventoryId: row?.id ?? null, updatedAt: new Date() })
       .where(eq(characters.id, id));
   });
   refresh(id);

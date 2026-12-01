@@ -397,6 +397,7 @@ export default async function BuildPage({
               )}
             </div>
           ) : null}
+          {startingRoll && <p className="text-xs leading-relaxed text-subtle">{startingRoll.formula}</p>}
           {startingChoice === null && jayMagic.length > 0 && (
             <p className="text-sm text-amber">
               Jay already added {jayMagic.map((i) => i.name).join(", ")}. Check with Jay before you take another.

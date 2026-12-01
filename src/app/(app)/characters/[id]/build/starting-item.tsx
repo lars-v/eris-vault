@@ -57,7 +57,13 @@ export function StartingItemPicker({
               : "Take the treasure map";
 
   return (
-    <form action={pickStartingItem} className="flex flex-col gap-3">
+    <form
+      action={pickStartingItem}
+      onSubmit={(e) => {
+        if (picked?.rolled && !confirm(`${picked.label}: roll now? The result is final.`)) e.preventDefault();
+      }}
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="id" value={id} />
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-sm text-muted">{current ? "Change the pick:" : "Pick one:"}</legend>

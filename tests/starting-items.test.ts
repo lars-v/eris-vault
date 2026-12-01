@@ -114,10 +114,11 @@ describe("planStartingItem", () => {
     expect(planStartingItem("none", "", [])).toBeNull();
   });
 
-  it("keeps the rolled picks shut until the DMG tables are in the vault", () => {
-    expect(ROLLED_CHOICES_OPEN).toEqual({ scroll: false, "misc-magic": false });
-    expect(planStartingItem("scroll", "", fighter)).toBe(ROLLED_CHOICE_SHUT);
-    expect(planStartingItem("misc-magic", "", fighter)).toBe(ROLLED_CHOICE_SHUT);
+  it("opens the rolled picks now the DMG tables are in, and never plans them from the form", () => {
+    expect(ROLLED_CHOICES_OPEN).toEqual({ scroll: true, "misc-magic": true });
+    expect(ROLLED_CHOICE_SHUT).toMatch(/DMG/);
+    expect(planStartingItem("scroll", "", fighter)).toBe("That pick is rolled.");
+    expect(planStartingItem("misc-magic", "", fighter)).toBe("That pick is rolled.");
   });
 
   it("needs a class and a known pick", () => {

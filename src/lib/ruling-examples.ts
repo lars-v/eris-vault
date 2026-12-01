@@ -194,6 +194,24 @@ export const RULING_EXAMPLES: Record<string, RulingExample[]> = {
     { answer: "No. Bonuses and penalties keep coming from the full score while the points come back.", basis: NOW },
     { answer: "Yes. While drained, every bonus and penalty follows the lowered score, and a hit die rolled then uses it." },
   ],
+  "scroll-spell-lists": [
+    { answer: "Jay names the druid, illusionist and missing-level spells.", basis: NOW },
+    { answer: "Treat druid scrolls as cleric and illusionist scrolls as magic-user, and roll the spells from the WW lists." },
+    { answer: "Roll the scroll again." },
+  ],
+  "misc-magic-table": [
+    { answer: "Any of the five, 1 in 5 each.", basis: NOW },
+    { answer: "Table III.E.1 only." },
+  ],
+  "starting-artifact": [
+    { answer: "Yes. The roll stands.", basis: NOW },
+    { answer: "No. Roll again on the same table." },
+    { answer: "Jay decides each time." },
+  ],
+  "starting-cursed-item": [
+    { answer: "The player sees what was rolled, and Jay picks a cursed scroll's curse when it is read.", basis: NOW },
+    { answer: "Only Jay sees a cursed item's nature; the player's sheet shows what it seems to be." },
+  ],
   "starting-magic-sword": [
     { answer: "No. A starting +1 sword is a plain +1 sword, with no alignment or intelligence.", basis: NOW },
     { answer: "Yes. Roll its alignment, Intelligence and egoism as for a found sword.", basis: "Monsters & Treasure pp. 27-29" },

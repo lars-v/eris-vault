@@ -44,11 +44,11 @@ export const isStartingChoice = (s: string): s is StartingChoice => STARTING_CHO
 export const isRolledChoice = (c: StartingChoice) => STARTING_CHOICES.find((x) => x.key === c)!.rolled;
 
 /**
- * The rolled picks need the DMG's tables (pp. 121-125, named in WW p. 57). The
- * vault doesn't have that book yet, and a table is never typed from memory, so
- * these stay shut until it does.
+ * The rolled picks use the DMG's tables (pp. 121-124, named in WW p. 57),
+ * transcribed in dmg-tables.ts and rolled by starting-rolls.ts. A table is
+ * never typed from memory: set one false again if its transcription is in doubt.
  */
-export const ROLLED_CHOICES_OPEN: Record<"scroll" | "misc-magic", boolean> = { scroll: false, "misc-magic": false };
+export const ROLLED_CHOICES_OPEN: Record<"scroll" | "misc-magic", boolean> = { scroll: true, "misc-magic": true };
 export const ROLLED_CHOICE_SHUT = "This roll opens once the DMG tables are in the vault. You can wait for it, or pick another item.";
 
 /** Each class the character has a record for, as a wielder (an elf has two, WW p. 10). */
@@ -127,7 +127,8 @@ export function planStartingItem(choice: string, key: string, wielders: Wielder[
       return { name: "Treasure map", kind: "Gear", catalogKey: null, isMagic: false, magicBonus: null, encUnits: null, notes: TREASURE_MAP_NOTE };
     case "scroll":
     case "misc-magic":
-      return ROLLED_CHOICES_OPEN[choice] ? "Rolled picks are made by rollStartingItem." : ROLLED_CHOICE_SHUT;
+      // Rolled in the server action (starting-rolls.ts), never planned from the form.
+      return ROLLED_CHOICES_OPEN[choice] ? "That pick is rolled." : ROLLED_CHOICE_SHUT;
   }
 }
 
