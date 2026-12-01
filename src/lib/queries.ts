@@ -18,6 +18,8 @@ import {
   storedSpellEvents,
   users,
   type CharacterClass,
+  type CharacterStatus,
+  type Race,
 } from "@/db/schema";
 import { parseAdminIds } from "@/lib/roles";
 import { cappedLevelFor, countedHpLevel, levelsToRoll } from "@/lib/rules/advancement";
@@ -404,6 +406,77 @@ export async function levelUpsWaiting(): Promise<WaitingLevelUp[]> {
     if (levels.length > 0) out.push({ characterId: k.characterId, name: k.name, ownerName: k.ownerName, cls: k.cls, levels });
   }
   return out;
+}
+
+export type RosterClass = { id: string; cls: CharacterClass; xp: number; active: boolean };
+export type RosterCharacter = {
+  id: string;
+  name: string;
+  race: Race | null;
+  status: CharacterStatus;
+  ownerName: string | null;
+  /** The active class first; an elf has two (WW p. 10). */
+  classes: RosterClass[];
+};
+
+/**
+ * Characters Jay can award XP to on /gm/xp: submitted or approved, the same
+ * characters whose XP Jay can change on the sheet (can.editXp).
+ */
+export async function xpRoster(): Promise<RosterCharacter[]> {
+  const rows = await db
+    .select({
+      id: characters.id,
+      name: characters.name,
+      race: characters.race,
+      status: characters.status,
+      ownerName: users.name,
+      classId: characterClasses.id,
+      cls: characterClasses.class,
+      xp: characterClasses.xp,
+      active: characterClasses.active,
+    })
+    .from(characterClasses)
+    .innerJoin(characters, eq(characters.id, characterClasses.characterId))
+    .innerJoin(users, eq(users.id, characters.ownerId))
+    .where(and(inArray(characters.status, ["submitted", "approved"]), isNull(characters.deletedAt)))
+    .orderBy(asc(characters.name), asc(characters.id), desc(characterClasses.active), asc(characterClasses.class));
+  const out: RosterCharacter[] = [];
+  for (const r of rows) {
+    let c = out.at(-1);
+    if (c?.id !== r.id) {
+      c = { id: r.id, name: r.name, race: r.race, status: r.status, ownerName: r.ownerName, classes: [] };
+      out.push(c);
+    }
+    c.classes.push({ id: r.classId, cls: r.cls, xp: r.xp, active: r.active });
+  }
+  return out;
+}
+
+/** One character's part of an XP award, as written to the `xp.award` audit entry. */
+export type AwardedShare = { characterId: string; name: string; class: CharacterClass; amount: number; xpBefore: number; xpAfter: number };
+export type PastAward = { id: string; at: Date; byName: string | null; note: string; total: number; shares: AwardedShare[] };
+
+/** The latest XP awards from /gm/xp, read back from their `xp.award` audit entries. */
+export async function listXpAwards(limit = 10): Promise<PastAward[]> {
+  const rows = await db
+    .select({ id: auditLog.id, at: auditLog.createdAt, byName: users.name, after: auditLog.after })
+    .from(auditLog)
+    .leftJoin(users, eq(users.id, auditLog.actorId))
+    .where(eq(auditLog.action, "xp.award"))
+    .orderBy(desc(auditLog.createdAt))
+    .limit(limit);
+  return rows.map((r) => {
+    const a = (r.after ?? {}) as Partial<{ note: string; total: number; shares: AwardedShare[] }>;
+    return {
+      id: r.id,
+      at: r.at,
+      byName: r.byName,
+      note: typeof a.note === "string" ? a.note : "",
+      total: typeof a.total === "number" ? a.total : 0,
+      shares: Array.isArray(a.shares) ? a.shares : [],
+    };
+  });
 }
 
 /** Upload details without the file itself; the file is served by /api/sheets/[id]. */

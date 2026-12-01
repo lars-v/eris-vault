@@ -47,7 +47,7 @@ export function welcomeSteps(v: { name: string | null; role: Role; canLinkSignIn
     steps.push({
       target: "nav-gm",
       title: "GM tools",
-      body: "Characters sent for approval wait here. Open one to approve it, return it, or grant a re-roll. Questions the books leave open wait in the rulings ledger, and every GM and admin action is in the audit log.",
+      body: "Characters sent for approval wait here. Open one to approve it, return it, or grant a re-roll. Award XP after an adventure. Questions the books leave open wait in the rulings ledger, and every GM and admin action is in the audit log.",
     });
   }
   if (v.role === "admin") {

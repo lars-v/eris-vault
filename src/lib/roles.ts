@@ -62,6 +62,8 @@ export const can = {
   // character once it is approved (like hit points and coins). Every change is audited.
   editXp: (v: Viewer, c: CharacterRef) =>
     v.status === "active" && (isStaff(v) || (c.ownerId === v.userId && c.status === "approved")),
+  // Awarding an adventure's XP to several characters at once (/gm/xp): Jay and admins only.
+  awardXp: (v: Viewer) => v.status === "active" && isStaff(v),
   // Taking levels away (and their hit dice): Jay and admins only.
   drainLevels: (v: Viewer) => v.status === "active" && isStaff(v),
   // Setting abilities, maximum hit points, XP and identity by hand, with a reason. Audited.

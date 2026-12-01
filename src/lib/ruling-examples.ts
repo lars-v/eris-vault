@@ -210,6 +210,24 @@ export const RULING_EXAMPLES: Record<string, RulingExample[]> = {
     { answer: "The extra stored spell is lost at once." },
     { answer: "The stored spell stays until it is released, but no new spell can be loaded past the limit.", basis: NOW },
   ],
+  "xp-shares": [
+    { answer: "Jay sets each share every time. Split equally is only a shortcut.", basis: NOW },
+    { answer: "Equal shares. Every character who took part gets the same part of the whole award. Henchmen and mercenaries take none." },
+    { answer: "Equal shares, with each henchman counting as half a share. The henchman's XP is kept off the vault." },
+    { answer: "Treasure XP follows each character's own share of the treasure. Monster XP is shared equally among those who fought." },
+  ],
+  "xp-relative-level": [
+    { answer: "No. Every character gets the full value from WW p. 12, whatever their level.", basis: NOW },
+    {
+      answer: "Yes. Each character's share is multiplied by the dungeon level, or the level of the monster guarding the treasure, divided by the character's level, and never more than 1 for 1.",
+      basis: "Men & Magic p. 18",
+    },
+  ],
+  "monster-xp-hit-dice": [
+    { answer: "Plusses count only from 1 to 8 hit dice, as printed. For a minus, Jay picks the row each time.", basis: NOW },
+    { answer: "A plus adds 25 XP at any number of hit dice. A minus takes 25 XP off, so a 1-1 goblin is worth 75." },
+    { answer: "A plus adds 25 XP at any number of hit dice. A monster at 1-1 counts as less than 1 hit die (50 XP)." },
+  ],
 };
 
 /** Trims Jay's answer and checks it fits. Throws a message the form shows. */

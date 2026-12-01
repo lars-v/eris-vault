@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Nav } from "@/components/Nav";
 import { Chip, PageHeader, Panel } from "@/components/ui";
-import { levelUpsWaiting, listAudit, listRulings, reviewQueue } from "@/lib/queries";
+import { levelUpsWaiting, listAudit, listRulings, listXpAwards, reviewQueue } from "@/lib/queries";
 import { CLASS_NAMES } from "@/lib/rules/advancement";
 import { ordinal } from "@/lib/rules/levelup";
 import { requireStaff } from "@/lib/session";
@@ -10,7 +10,13 @@ export const metadata = { title: "GM tools" };
 
 export default async function GmPage() {
   const viewer = await requireStaff();
-  const [queue, rulings, audit, waiting] = await Promise.all([reviewQueue(), listRulings(), listAudit(30), levelUpsWaiting()]);
+  const [queue, rulings, audit, waiting, [lastAward]] = await Promise.all([
+    reviewQueue(),
+    listRulings(),
+    listAudit(30),
+    levelUpsWaiting(),
+    listXpAwards(1),
+  ]);
   const pending = rulings.filter((r) => r.status === "pending");
   const decided = rulings.filter((r) => r.status === "decided");
 
@@ -39,8 +45,9 @@ export default async function GmPage() {
                 ))}
               </ul>
             )}
-            <p className="text-xs text-subtle">Open a character to approve it, return it to the player, or grant a re-roll. Change XP on the character&apos;s sheet.</p>
+            <p className="text-xs text-subtle">Open a character to approve it, return it to the player, or grant a re-roll. Change one character&apos;s XP on its sheet.</p>
           </Panel>
+
 
           <Panel
             title="Rulings ledger"
@@ -69,6 +76,25 @@ export default async function GmPage() {
             </ul>
           </Panel>
         </div>
+
+        <Panel title="XP awards" aside="Woundwort's Warren p. 12">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-col gap-1">
+              <p className="text-sm text-muted">
+                After an adventure, add up the monsters defeated and the treasure found, then share the XP among the characters who took part.
+              </p>
+              <p className="text-xs text-subtle">
+                {lastAward ? `Last award: ${lastAward.note}, ${lastAward.at.toISOString().slice(0, 10)}` : "No awards yet."}
+              </p>
+            </div>
+            <Link
+              href="/gm/xp"
+              className="inline-flex min-h-11 items-center rounded-xl bg-amber px-4 text-sm font-semibold text-on-amber hover:brightness-110"
+            >
+              Award XP
+            </Link>
+          </div>
+        </Panel>
 
         <Panel title={`Level-ups waiting · ${waiting.length}`} aside="Woundwort's Warren p. 6">
           {waiting.length === 0 ? (

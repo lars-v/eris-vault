@@ -131,8 +131,21 @@ export function levelsGained(race: Race | null, cls: CharacterClass, xp: number,
  */
 export function awardTooBig(race: Race | null, cls: CharacterClass, xp: number, newXp: number): string | null {
   if (newXp <= xp) return null;
-  const { from, to } = levelsGained(race, cls, xp, newXp - xp);
-  if (to - from <= 1) return null;
-  const most = levelRow(cls, from + 2).xp - 1;
+  const most = awardCeiling(race, cls, xp);
+  if (most === null || newXp <= most) return null;
+  const from = Math.min(levelFor(cls, xp).level, maxLevel(race, cls));
   return `No single award gains more than one level (Jay's ruling; Men & Magic p. 18). From ${ordinal(from)} level the most this award can bring is ${most.toLocaleString("en-US")} XP.`;
+}
+
+/**
+ * The highest XP total one award can bring this class to (Jay's ruling
+ * one-level-per-adventure): one short of the level after next, as in M&M p. 18
+ * ("say 3,999 if the character began with 0"). Null when no award can gain two
+ * levels, because the level after next is past the race's cap or 10th.
+ */
+export function awardCeiling(race: Race | null, cls: CharacterClass, xp: number): number | null {
+  const cap = maxLevel(race, cls);
+  const from = Math.min(levelFor(cls, xp).level, cap);
+  if (from + 2 > cap) return null;
+  return levelRow(cls, from + 2).xp - 1;
 }
