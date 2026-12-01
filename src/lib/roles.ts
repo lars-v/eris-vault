@@ -66,6 +66,15 @@ export const can = {
   drainLevels: (v: Viewer) => v.status === "active" && isStaff(v),
   // Setting abilities, maximum hit points, XP and identity by hand, with a reason. Audited.
   overrideStats: (v: Viewer) => v.status === "active" && isStaff(v),
+  // Minions (retainers, WW pp. 12-15): the player who owns both characters, or Jay and
+  // admins on any two. Every change is audited, the player's too.
+  assignMinion: (v: Viewer, minion: CharacterRef, master: CharacterRef) =>
+    v.status === "active" && (isStaff(v) || (minion.ownerId === v.userId && master.ownerId === v.userId)),
+  // Letting a minion go: the player who owns the minion or its master, or Jay and admins.
+  releaseMinion: (v: Viewer, minion: CharacterRef, master: CharacterRef | null) =>
+    v.status === "active" && (isStaff(v) || minion.ownerId === v.userId || master?.ownerId === v.userId),
+  // A minion's loyalty after it is assigned: "awarded by the referee" (WW p. 15), so Jay and admins.
+  setLoyalty: (v: Viewer) => v.status === "active" && isStaff(v),
   approve: (v: Viewer) => v.status === "active" && isStaff(v),
   editRulings: (v: Viewer) => v.status === "active" && isStaff(v),
   blockAccounts: (v: Viewer) => v.status === "active" && isStaff(v),

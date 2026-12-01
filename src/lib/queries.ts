@@ -1,5 +1,6 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
   accounts,
@@ -19,12 +20,16 @@ import {
   type CharacterClass,
 } from "@/db/schema";
 import { parseAdminIds } from "@/lib/roles";
-import { countedHpLevel, levelsToRoll } from "@/lib/rules/advancement";
+import { cappedLevelFor, countedHpLevel, levelsToRoll } from "@/lib/rules/advancement";
+import { belowHenchmanLevel, initialLoyalty, wouldLoop, type MinionChoice } from "@/lib/rules/minions";
 
 /** The picture's link, versioned by upload time so browsers can cache it (src/app/api/portraits). */
 function portraitUrl(characterId: string, updatedAt: Date | null) {
   return updatedAt ? `/api/portraits/${characterId}?v=${updatedAt.getTime()}` : null;
 }
+
+/** The same table again, for the character a minion serves. */
+const masters = alias(characters, "master");
 
 export async function listCharacters() {
   const rows = await db
@@ -45,10 +50,14 @@ export async function listCharacters() {
       cls: characterClasses.class,
       xp: characterClasses.xp,
       portraitAt: characterPortraits.updatedAt,
+      // The character this one serves as a minion (WW pp. 12-15).
+      masterId: masters.id,
+      masterName: masters.name,
     })
     .from(characters)
     .innerJoin(users, eq(users.id, characters.ownerId))
     .leftJoin(characterPortraits, eq(characterPortraits.characterId, characters.id))
+    .leftJoin(masters, and(eq(masters.id, characters.masterId), isNull(masters.deletedAt)))
     .leftJoin(
       characterClasses,
       and(eq(characterClasses.characterId, characters.id), eq(characterClasses.active, true)),
@@ -142,7 +151,110 @@ export async function getCharacter(id: string) {
       .orderBy(desc(storedSpellEvents.createdAt)),
   ]);
   const abilityRoll = c.abilityRollId ? characterRolls.find((r) => r.id === c.abilityRollId) ?? null : null;
-  return { ...c, ownerName: owner?.name ?? null, portrait: portraitUrl(id, pic?.updatedAt ?? null), classes, items, rolls: characterRolls, grants, abilityRoll, levelDice, staffEvents };
+  const { master, minions } = await minionLinks(c);
+  return { ...c, ownerName: owner?.name ?? null, portrait: portraitUrl(id, pic?.updatedAt ?? null), classes, items, rolls: characterRolls, grants, abilityRoll, levelDice, staffEvents, master, minions };
+}
+
+/** Each class's level, the one being played first (WW pp. 7-10). */
+async function classLevels(ids: string[], race: (id: string) => Parameters<typeof cappedLevelFor>[0]) {
+  if (ids.length === 0) return new Map<string, { cls: CharacterClass; level: number; active: boolean }[]>();
+  const rows = await db
+    .select({ characterId: characterClasses.characterId, cls: characterClasses.class, xp: characterClasses.xp, active: characterClasses.active })
+    .from(characterClasses)
+    .where(inArray(characterClasses.characterId, ids));
+  const out = new Map<string, { cls: CharacterClass; level: number; active: boolean }[]>();
+  for (const r of rows.sort((a, b) => Number(b.active) - Number(a.active))) {
+    const list = out.get(r.characterId) ?? [];
+    list.push({ cls: r.cls, level: cappedLevelFor(race(r.characterId), r.cls, r.xp).level, active: r.active });
+    out.set(r.characterId, list);
+  }
+  return out;
+}
+
+/**
+ * Who a character serves and who serves it (minions, WW pp. 12-15). A deleted
+ * character is neither.
+ */
+async function minionLinks(c: { id: string; masterId: string | null }) {
+  const [masterRows, minionRows] = await Promise.all([
+    c.masterId
+      ? db
+          .select({ id: characters.id, name: characters.name, ownerId: characters.ownerId, ownerName: users.name, status: characters.status })
+          .from(characters)
+          .innerJoin(users, eq(users.id, characters.ownerId))
+          .where(and(eq(characters.id, c.masterId), isNull(characters.deletedAt)))
+      : [],
+    db
+      .select({
+        id: characters.id,
+        name: characters.name,
+        race: characters.race,
+        status: characters.status,
+        ownerId: characters.ownerId,
+        ownerName: users.name,
+        hpCurrent: characters.hpCurrent,
+        hpMax: characters.hpMax,
+        loyalty: characters.loyalty,
+      })
+      .from(characters)
+      .innerJoin(users, eq(users.id, characters.ownerId))
+      .where(and(eq(characters.masterId, c.id), isNull(characters.deletedAt)))
+      .orderBy(asc(characters.name)),
+  ]);
+  const levels = await classLevels(
+    minionRows.map((m) => m.id),
+    (id) => minionRows.find((m) => m.id === id)?.race ?? null,
+  );
+  return {
+    master: masterRows[0] ?? null,
+    minions: minionRows.map((m) => ({ ...m, loyalty: m.loyalty ?? 0, classes: levels.get(m.id) ?? [] })),
+  };
+}
+
+/**
+ * The characters that could pair with this one, both ways: masters it could
+ * serve, and characters that could become its minions. Players see only their
+ * own characters (can.assignMinion); Jay and admins see everyone's. A master
+ * needs Charisma, since the minion's loyalty starts from it (WW p. 15), and no
+ * pairing may close a loop. A character already serving someone isn't offered
+ * as a minion: it is let go first.
+ */
+export async function minionChoices(c: { id: string; masterId: string | null }, viewer: { userId: string; staff: boolean }) {
+  const all = await db
+    .select({
+      id: characters.id,
+      name: characters.name,
+      ownerId: characters.ownerId,
+      ownerName: users.name,
+      race: characters.race,
+      cha: characters.cha,
+      masterId: characters.masterId,
+    })
+    .from(characters)
+    .innerJoin(users, eq(users.id, characters.ownerId))
+    .where(isNull(characters.deletedAt))
+    .orderBy(asc(users.name), asc(characters.name));
+  const masterOf = new Map(all.map((r) => [r.id, r.masterId]));
+  const self = all.find((r) => r.id === c.id);
+  const levels = await classLevels(
+    all.map((r) => r.id),
+    (id) => all.find((r) => r.id === id)?.race ?? null,
+  );
+  const below = (id: string) => belowHenchmanLevel((levels.get(id) ?? []).map((k) => k.level));
+  // A master whose master was deleted serves no one.
+  const serving = (r: { masterId: string | null }) => r.masterId !== null && masterOf.has(r.masterId);
+  const others = all.filter((r) => r.id !== c.id && (viewer.staff || r.ownerId === viewer.userId));
+
+  const toServe: MinionChoice[] = others
+    .filter((r) => r.cha !== null && !wouldLoop(c.id, r.id, masterOf))
+    .map((r) => ({ id: r.id, name: r.name, ownerName: r.ownerName, loyalty: initialLoyalty(r.cha!), belowLevel: below(r.id) }));
+  const toTake: MinionChoice[] =
+    self && self.cha !== null
+      ? others
+          .filter((r) => !serving(r) && !wouldLoop(r.id, c.id, masterOf))
+          .map((r) => ({ id: r.id, name: r.name, ownerName: r.ownerName, loyalty: initialLoyalty(self.cha!), belowLevel: below(c.id) }))
+      : [];
+  return { masters: toServe, minions: toTake };
 }
 
 /** Every roll, newest first. Rolls are insert-only, so this is the full record. */

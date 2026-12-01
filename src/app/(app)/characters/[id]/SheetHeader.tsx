@@ -122,6 +122,14 @@ export function SheetHeader({
             </Chip>
           )}
           <span className="text-sm text-subtle">Player: {c.ownerName ?? "unknown"}</span>
+          {c.master && (
+            <span className="text-sm text-subtle">
+              Minion of{" "}
+              <Link href={`/characters/${c.master.id}`} className="text-lime underline-offset-4 hover:underline">
+                {c.master.name}
+              </Link>
+            </span>
+          )}
         </div>
         {lvl && active && <XpBar c={c} xp={active.xp} lvl={lvl} cls={active.class} />}
         {canEditPortrait && <PortraitEditor id={c.id} name={c.name} hasPortrait={c.portrait !== null} />}

@@ -198,6 +198,14 @@ export const RULING_EXAMPLES: Record<string, RulingExample[]> = {
     { answer: "Jay hands out each new character's magic item; the vault doesn't need a list.", basis: NOW },
     { answer: "Use the magic items in Monsters & Treasure. The player picks one and Jay approves it." },
   ],
+  "minion-limit": [
+    { answer: "Yes. A character may have 5 minions, plus or minus the Charisma bonus.", basis: "WW pp. 5-6" },
+    { answer: "No. The limit is for specialist retainers. A character may have any number of minions.", basis: NOW },
+  ],
+  "minion-master-level": [
+    { answer: "Yes. Only a character of 4th level or higher may take a minion.", basis: "WW p. 13" },
+    { answer: "No. Jay decides at the table; the sheet only notes it.", basis: NOW },
+  ],
   "staff-int-drop": [
     { answer: "The extra stored spell is lost at once." },
     { answer: "The stored spell stays until it is released, but no new spell can be loaded past the limit.", basis: NOW },

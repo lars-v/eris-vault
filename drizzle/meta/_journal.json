@@ -141,6 +141,13 @@
       "when": 1795884638426,
       "tag": "0019_energy_drain",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796089342894,
+      "tag": "0020_minions",
+      "breakpoints": true
     }
   ]
 }

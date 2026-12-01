@@ -12,6 +12,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { AdapterAccountType } from "@auth/core/adapters";
@@ -145,10 +146,21 @@ export const characters = pgTable("characters", {
   manualFields: text("manual_fields").array().notNull().default(sql`'{}'::text[]`),
   source: text("source").notNull().default("app"),
   importFlags: jsonb("import_flags").$type<ImportFlag[]>().notNull().default([]),
+  // The character this one serves as a minion, a retainer in WW pp. 12-15
+  // (src/lib/rules/minions.ts). Null for everyone else. Deleting the master
+  // lets its minions go.
+  masterId: uuid("master_id").references((): AnyPgColumn => characters.id),
+  // The minion's loyalty score (WW p. 15): the master's Charisma bonus when
+  // it was assigned, then whatever Jay sets. Set exactly when master_id is.
+  loyalty: smallint("loyalty"),
   deletedAt: timestamp("deleted_at", { mode: "date" }),
   createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { mode: "date" }).notNull().defaultNow(),
-});
+}, (t) => [
+  index("characters_master").on(t.masterId),
+  check("characters_not_own_master", sql`${t.masterId} <> ${t.id}`),
+  check("characters_loyalty_with_master", sql`(${t.masterId} is null) = (${t.loyalty} is null)`),
+]);
 
 /**
  * Elves keep a row per class, fighting-man and magic-user, each with its own

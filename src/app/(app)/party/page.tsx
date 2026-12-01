@@ -157,6 +157,7 @@ export default async function PartyPage({ searchParams }: { searchParams: Promis
                         {levelUp.has(c.id) && <Chip tone="amber">Level up</Chip>}
                         {staff && <Chip tone="moon">{staff}</Chip>}
                         {c.deity && <Chip>{c.deity}</Chip>}
+                        {c.masterName && <Chip tone="moon">Minion of {c.masterName}</Chip>}
                       </div>
                     </div>
                   </div>

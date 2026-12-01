@@ -475,7 +475,7 @@ async function submitCharacterImpl(formData: FormData) {
 async function deleteDraftImpl(formData: FormData) {
   const viewer = await requireUser();
   const id = str(formData, "id");
-  await db.transaction(async (tx) => {
+  const freedMinions = await db.transaction(async (tx) => {
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Unknown character");
     const [c] = await tx
       .select()
@@ -486,8 +486,26 @@ async function deleteDraftImpl(formData: FormData) {
     if (!can.deleteCharacter(viewer, c)) throw new Error("Players can delete a character only before Jay approves it.");
     // Soft delete: the character's rolls stay visible in the roll log.
     await tx.update(characters).set({ deletedAt: new Date() }).where(eq(characters.id, id));
+    // Its minions serve no one now (WW pp. 12-15); each release is audited like one on the sheet.
+    const freed = await tx
+      .select({ id: characters.id, loyalty: characters.loyalty })
+      .from(characters)
+      .where(and(eq(characters.masterId, id), isNull(characters.deletedAt)))
+      .for("update");
+    if (freed.length > 0) {
+      await tx.update(characters).set({ masterId: null, loyalty: null, updatedAt: new Date() }).where(eq(characters.masterId, id));
+      for (const m of freed) {
+        await writeAudit(
+          viewer,
+          { action: "minion.released", characterId: m.id, before: { masterId: id, master: c.name, loyalty: m.loyalty }, after: { masterId: null, loyalty: null, why: "master deleted" } },
+          tx,
+        );
+      }
+    }
+    return freed.map((m) => m.id);
   });
   await writeAudit(viewer, { action: "character.deleted", characterId: id });
+  for (const m of freedMinions) revalidatePath(`/characters/${m}`);
   refresh(id);
   redirect("/party");
 }

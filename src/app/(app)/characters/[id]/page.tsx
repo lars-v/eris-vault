@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Nav } from "@/components/Nav";
-import { getCharacter, rulingsByKey, sheetsForCharacter, statOverrides } from "@/lib/queries";
+import { getCharacter, minionChoices, rulingsByKey, sheetsForCharacter, statOverrides } from "@/lib/queries";
 import { ABILITIES, abilityModifier } from "@/lib/rules/abilities";
 import { armorClass } from "@/lib/rules/armor";
 import { cappedLevelFor, CLASS_NAMES } from "@/lib/rules/advancement";
@@ -15,6 +15,7 @@ import { CombatPanel } from "./CombatPanel";
 import { GearPanel, type GearCatalogRow, type GearItem } from "./GearPanel";
 import { GmToolsPanel } from "./GmToolsPanel";
 import { LevelPanel } from "./LevelPanel";
+import { hasMinionPanel, MINION_RULINGS, MinionsPanel } from "./MinionsPanel";
 import { NotesPanel } from "./NotesPanel";
 import { CoinsPanel, EnergyDrainPanel, HitPointsPanel } from "./PlayStatePanels";
 import { SheetHeader } from "./SheetHeader";
@@ -69,13 +70,18 @@ export default async function CharacterPage({
   const staffCap = staffCapacity(c.classes.map((k) => k.class), c.int);
   const showStaff = staffCap > 0 || c.items.some((i) => i.isSpellFocus) || c.staffEvents.length > 0;
 
-  const [sheets, overrides, staffRulings, elfRulings] = await Promise.all([
+  // Minions (WW pp. 12-15): a player pairs their own characters, Jay and admins any two (can.assignMinion).
+  const canPair = staff || isOwner;
+  const [sheets, overrides, staffRulings, elfRulings, choices] = await Promise.all([
     staff || isOwner ? sheetsForCharacter(c.id) : [],
     // Who set abilities or maximum hit points by hand. The reason shows to the player and staff.
     c.manualFields.length > 0 ? statOverrides(c.id) : [],
     showStaff ? rulingsByKey(STAFF_RULINGS) : [],
     c.race === "elf" ? rulingsByKey(ELF_RULINGS) : [],
+    canPair ? minionChoices(c, { userId: viewer.userId, staff }) : null,
   ]);
+  const showMinions = hasMinionPanel(c, choices);
+  const minionRulings = showMinions ? await rulingsByKey(MINION_RULINGS) : [];
   // An elf keeps hit points per class (WW p. 10): the panel shows the class played, and the other's below.
   const elfClasses = c.classes.length > 1;
   const handSetNote = (fields: readonly string[]) => {
@@ -245,6 +251,18 @@ export default async function CharacterPage({
           )}
         </div>
 
+        {showMinions && (
+          <MinionsPanel
+            c={c}
+            choices={choices}
+            canReleaseSelf={c.master !== null && can.releaseMinion(viewer, c, c.master)}
+            releasable={new Set(c.minions.filter((m) => can.releaseMinion(viewer, m, c)).map((m) => m.id))}
+            canSetLoyalty={can.setLoyalty(viewer)}
+            showOwner={staff}
+            rulings={minionRulings}
+            staff={staff}
+          />
+        )}
         {(c.notes || canNotes) && <NotesPanel id={c.id} notes={c.notes} canEdit={canNotes} />}
         <RollsPanel c={c} imported={imported} />
         {sheets.length > 0 && <UploadedSheetsPanel sheets={sheets} />}
