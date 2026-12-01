@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountsFor, checkTempChange, isAbility, scoreNow, TEMP_AMOUNT_MAX, TEMP_OPEN_MAX, TEMP_REASON_MAX } from "@/lib/rules/temporary";
+import { amountsFor, bonusScores, checkTempChange, isAbility, scoreNow, TEMP_AMOUNT_MAX, TEMP_OPEN_MAX, TEMP_REASON_MAX } from "@/lib/rules/temporary";
 
 const raise = (amount: number, ability = "str", reason = "Strength spell") => ({ ability, mode: "raise", amount, reason });
 
@@ -65,5 +65,18 @@ describe("scores changed for a time", () => {
     ];
     expect(amountsFor(open, "str")).toEqual([4, -2]);
     expect(amountsFor(open, "wis")).toEqual([]);
+  });
+
+  it("gives the scores bonuses come from: changed, within 3 to 18, not drained (table decision temporary-scores)", () => {
+    const scores = { str: 10, int: 16, wis: 9, dex: 13, con: 12, cha: null };
+    const open = [
+      { ability: "str", amount: 5 },
+      { ability: "dex", amount: 8 },
+      { ability: "con", amount: -2 },
+      { ability: "cha", amount: 3 },
+    ];
+    // Strength 10 + 5 is 15, a +1 bonus; Dexterity 13 + 8 stops at 18; an unassigned score stays unassigned.
+    expect(bonusScores(scores, open)).toEqual({ str: 15, int: 16, wis: 9, dex: 18, con: 10, cha: null });
+    expect(bonusScores(scores, [])).toEqual(scores);
   });
 });

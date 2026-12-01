@@ -9,6 +9,8 @@ import { writeAudit } from "@/lib/audit";
 import { can } from "@/lib/roles";
 import { levelFor } from "@/lib/rules/advancement";
 import { castsSpells, checkPrepared, knownSpells, sameSpellbook, setSpellbookSpell, spellSlots, type SpellClass } from "@/lib/rules/spells";
+import { openTempChanges } from "@/lib/queries";
+import { bonusScores } from "@/lib/rules/temporary";
 import { requireUser } from "@/lib/session";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -48,7 +50,8 @@ async function prepareSpellsImpl(formData: FormData) {
   const before = await db.transaction(async (tx) => {
     const { c, cls, xp } = await lockCaster(tx, id);
     if (!can.editSpells(viewer, c)) throw new Error("Only the player or Jay can prepare this character's spells.");
-    const slots = spellSlots(cls, levelFor(cls, xp).level, c.wis);
+    // Wisdom changed for a time counts (table decision temporary-scores).
+    const slots = spellSlots(cls, levelFor(cls, xp).level, bonusScores(c, await openTempChanges([id], tx)).wis);
     const problem = checkPrepared(cls, slots, knownSpells(cls, c.spellbook), prepared);
     if (problem) throw new Error(problem);
     await tx.update(characters).set({ spellsPrepared: prepared, updatedAt: new Date() }).where(eq(characters.id, id));

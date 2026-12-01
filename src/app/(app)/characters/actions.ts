@@ -34,6 +34,8 @@ import { planDrain } from "@/lib/rules/drain";
 import { changedFromSheet, importFlags } from "@/lib/rules/import";
 import { draftFromFields, matchCatalog, readPdfFields, SHEET_MAX_BYTES, sniffSheetType } from "@/lib/sheets";
 import { requireStaff, requireUser, type CurrentUser } from "@/lib/session";
+import { openTempChanges } from "@/lib/queries";
+import { bonusScores } from "@/lib/rules/temporary";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -241,8 +243,10 @@ async function doHpRoll(tx: Tx, viewer: CurrentUser, c: typeof characters.$infer
   if (rows.length === 0 || c.con === null) throw new Error("Choose a class and assign Constitution before rolling hit points.");
   const todo = (all ? rows : rows.filter((k) => k.hpMax === null)).sort((a, b) => Number(b.active) - Number(a.active));
   if (todo.length === 0) throw new Error("Hit points are already rolled. Jay can grant a re-roll.");
+  // A hit die rolled while Constitution is changed for a time uses the changed score (table decision temporary-scores).
+  const con = bonusScores(c, await openTempChanges([c.id], tx)).con ?? c.con;
   for (const k of todo) {
-    const roll = rollFirstLevelHp(k.class, abilityModifier(c.con));
+    const roll = rollFirstLevelHp(k.class, abilityModifier(con));
     const rollId = await recordRoll(tx, viewer, c.id, "hp", roll);
     await tx.update(characterClasses).set({ hpRollId: rollId, hpMax: roll.hp, hpCurrent: roll.hp }).where(eq(characterClasses.id, k.id));
   }
@@ -854,7 +858,9 @@ async function rollLevelHpImpl(formData: FormData) {
     if (fixedHpLevel(level)) {
       gain = NAME_LEVEL_HP[k.class];
     } else {
-      const roll = rollLevelHp(k.class, abilityModifier(c.con), level);
+      // Constitution changed for a time counts (table decision temporary-scores).
+      const con = bonusScores(c, await openTempChanges([c.id], tx)).con ?? c.con;
+      const roll = rollLevelHp(k.class, abilityModifier(con), level);
       rollId = await recordRoll(tx, viewer, id, "level-hp", roll);
       gain = roll.gain;
     }

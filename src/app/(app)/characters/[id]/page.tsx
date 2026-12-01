@@ -8,7 +8,7 @@ import { CATALOG, catalogItem, classAllows, type Wielder } from "@/lib/rules/equ
 import { overrideOpen, playStateOpen } from "@/lib/rules/overrides";
 import { castsSpells } from "@/lib/rules/spells";
 import { staffCapacity } from "@/lib/rules/staff";
-import { amountsFor, TEMPORARY_RULING } from "@/lib/rules/temporary";
+import { amountsFor, bonusScores } from "@/lib/rules/temporary";
 import { weaponTable } from "@/lib/rules/weapons";
 import { can } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
@@ -55,6 +55,8 @@ export default async function CharacterPage({
   if (!c) notFound();
 
   const active = c.classes.find((k) => k.active) ?? c.classes[0];
+  // The scores bonuses and penalties come from: with changes for a time (table decision temporary-scores).
+  const b = bonusScores(c, c.tempChanges);
   const lvl = active ? cappedLevelFor(c.race, active.class, active.xp) : null;
   const staff = can.approve(viewer);
   const isOwner = c.ownerId === viewer.userId;
@@ -68,7 +70,7 @@ export default async function CharacterPage({
 
   // The spell staff or wand (WW pp. 5, 7): shown while the character can store
   // spells, has a staff set, or has ever stored one.
-  const staffCap = staffCapacity(c.classes.map((k) => k.class), c.int);
+  const staffCap = staffCapacity(c.classes.map((k) => k.class), b.int);
   const showStaff = staffCap > 0 || c.items.some((i) => i.isSpellFocus) || c.staffEvents.length > 0;
 
   // Scores changed for a time (src/lib/rules/temporary.ts): tracked like energy drain.
@@ -77,14 +79,13 @@ export default async function CharacterPage({
 
   // Minions (WW pp. 12-15): a player pairs their own characters, Jay and admins any two (can.assignMinion).
   const canPair = staff || isOwner;
-  const [sheets, overrides, staffRulings, elfRulings, choices, tempRulings] = await Promise.all([
+  const [sheets, overrides, staffRulings, elfRulings, choices] = await Promise.all([
     staff || isOwner ? sheetsForCharacter(c.id) : [],
     // Who set abilities or maximum hit points by hand. The reason shows to the player and staff.
     c.manualFields.length > 0 ? statOverrides(c.id) : [],
     showStaff ? rulingsByKey(STAFF_RULINGS) : [],
     c.race === "elf" ? rulingsByKey(ELF_RULINGS) : [],
     canPair ? minionChoices(c, { userId: viewer.userId, staff }) : null,
-    showTemp ? rulingsByKey([TEMPORARY_RULING]) : [],
   ]);
   const showMinions = hasMinionPanel(c, choices);
   const minionRulings = showMinions ? await rulingsByKey(MINION_RULINGS) : [];
@@ -102,7 +103,7 @@ export default async function CharacterPage({
   };
 
   // Class limits on price-list gear (WW p. 9, M&M pp. 6, 8), shown on the item and in the add list.
-  const wielder: Wielder | null = active ? { cls: active.class, race: c.race, int: c.int } : null;
+  const wielder: Wielder | null = active ? { cls: active.class, race: c.race, int: b.int } : null;
   const limitFor = (key: string | null) => {
     const entry = key ? catalogItem(key) : undefined;
     if (!entry || !wielder) return null;
@@ -175,7 +176,7 @@ export default async function CharacterPage({
                 .map((k) => ({ label: CLASS_NAMES[k.class], current: k.hpCurrent, max: k.hpMax }))}
             />
           </div>
-          <ArmorClassPanel ac={armorClass(c.items, c.dex, wielder)} />
+          <ArmorClassPanel ac={armorClass(c.items, b.dex, wielder)} />
           <SavingThrowPanel c={c} />
         </div>
 
@@ -206,8 +207,6 @@ export default async function CharacterPage({
                   addedByName: t.addedByName,
                 }))}
                 canEdit={canPlay}
-                rulings={tempRulings}
-                staff={staff}
               />
             )}
             <RacePanel
@@ -228,9 +227,9 @@ export default async function CharacterPage({
                   characterId={c.id}
                   race={c.race}
                   alignment={c.alignment}
-                  wis={c.wis}
+                  wis={b.wis}
                   classes={c.classes}
-                  conModifier={c.con === null ? 0 : abilityModifier(c.con)}
+                  conModifier={b.con === null ? 0 : abilityModifier(b.con)}
                   levelDice={c.levelDice}
                   canRoll={can.editPlayState(viewer, c)}
                   canEditXp={can.editXp(viewer, c)}
@@ -241,17 +240,17 @@ export default async function CharacterPage({
                 race={c.race}
                 alignment={c.alignment}
                 deity={c.deity}
-                str={c.str}
-                dex={c.dex}
+                str={b.str}
+                dex={b.dex}
                 classes={c.classes}
-                weapons={weaponTable(c.items, { str: c.str, dex: c.dex, race: c.race, wielder })}
+                weapons={weaponTable(c.items, { str: b.str, dex: b.dex, race: c.race, wielder })}
               />
               {lvl && castsSpells(active.class) && (
                 <SpellsPanel
                   id={c.id}
                   cls={active.class}
                   level={lvl.level}
-                  wis={c.wis}
+                  wis={b.wis}
                   prepared={c.spellsPrepared}
                   canPrepare={can.editSpells(viewer, c)}
                   spellbook={c.spellbook}
@@ -262,7 +261,7 @@ export default async function CharacterPage({
                 <SpellStaffPanel
                   id={c.id}
                   capacity={staffCap}
-                  int={c.int}
+                  int={b.int}
                   isElf={c.race === "elf"}
                   items={c.items}
                   events={c.staffEvents}

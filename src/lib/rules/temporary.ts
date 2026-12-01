@@ -17,12 +17,13 @@ import { ABILITY_MAX, ABILITY_MIN } from "./overrides";
  * "for example through magic". So the changed score stops at 3 and 18.
  * Energy drain (WW p. 56) then comes off, and can go lower.
  *
- * Pending ruling temporary-scores: until Jay rules, every bonus and penalty
- * (WW p. 5) still comes from the full score, and drain counts from the full
- * score (drainedOut in energy-drain.ts).
+ * Table decision temporary-scores (Lars, 30 Nov 2026): while a score is
+ * changed, every bonus and penalty (WW p. 5) follows the changed score, and a
+ * hit die rolled then uses it (bonusScores). Drain still counts from the full
+ * score (drainedOut in energy-drain.ts), and drained points don't move a bonus
+ * until Jay rules on drain-modifiers.
  */
-export const TEMPORARY_SOURCE = "Jay's ruling ability-range";
-export const TEMPORARY_RULING = "temporary-scores";
+export const TEMPORARY_SOURCE = "Jay's ruling ability-range; table decision temporary-scores";
 
 /** Input limits, not game rules: a score from 3 to 18 can't move further than 15. */
 export const TEMP_AMOUNT_MAX = ABILITY_MAX - ABILITY_MIN;
@@ -75,6 +76,23 @@ export function scoreNow(full: number, amounts: readonly number[], drained = 0):
   const raw = full + change;
   const changed = Math.min(ABILITY_MAX, Math.max(ABILITY_MIN, raw));
   return { full, change, changed, limited: changed !== raw, drained, now: Math.max(0, changed - drained) };
+}
+
+export type Scores = Record<Ability, number | null>;
+
+/**
+ * The scores every bonus and penalty comes from (WW p. 5): each full score
+ * with its changes in force, kept within 3 to 18 (table decision
+ * temporary-scores). Drained points don't count (pending drain-modifiers). An
+ * unassigned score stays null.
+ */
+export function bonusScores(scores: Scores, changes: readonly { ability: string; amount: number }[]): Scores {
+  const out = {} as Scores;
+  for (const a of ABILITIES) {
+    const full = scores[a];
+    out[a] = full === null ? null : scoreNow(full, amountsFor(changes, a)).changed;
+  }
+  return out;
 }
 
 /** The changes in force on one score. */

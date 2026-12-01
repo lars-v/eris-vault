@@ -1,12 +1,11 @@
 "use client";
 
 import { startTransition, useActionState, useOptimistic, useState, type FormEvent, type ReactNode } from "react";
-import { RulingNote, type RulingSummary } from "@/components/RulingNote";
 import { Panel } from "@/components/ui";
 import { ABILITIES, ABILITY_NAMES, formatModifier, type Ability } from "@/lib/rules/abilities";
 import { applyDrain, currentScore, DRAINABLE, DRAINERS, drainedOut, RECOVERY_PER_DAY, type DrainChange, type Drainable } from "@/lib/rules/energy-drain";
 import { applyHpChange, COIN_MAX, GP_MIN, HP_LIMIT, HP_MIN, hpCondition, type HpChange } from "@/lib/rules/overrides";
-import { amountsFor, scoreNow, TEMP_AMOUNT_MAX, TEMP_REASON_MAX, TEMPORARY_RULING } from "@/lib/rules/temporary";
+import { amountsFor, scoreNow, TEMP_AMOUNT_MAX, TEMP_REASON_MAX } from "@/lib/rules/temporary";
 import { addTemporaryChange, changeDrain, changeHitPoints, endTemporaryChange, setCoins, type StatResult } from "../stat-actions";
 
 const idle: StatResult = { error: null, at: 0 };
@@ -535,7 +534,8 @@ export type TempRow = { id: string; ability: Ability; amount: number; reason: st
  * Scores changed for a time (src/lib/rules/temporary.ts): a Strength spell
  * (WW p. 45), a curse, a disease. The player adds and ends changes once Jay
  * approves the character; Jay and admins once it is submitted. The score
- * itself stays as it is, and every change shows in Jay's log.
+ * itself stays as it is, and every change shows in Jay's log. Bonuses and
+ * penalties follow the changed score (table decision temporary-scores).
  */
 export function TemporaryChangesPanel({
   id,
@@ -543,16 +543,12 @@ export function TemporaryChangesPanel({
   drained,
   changes,
   canEdit,
-  rulings,
-  staff,
 }: {
   id: string;
   scores: Record<Ability, number | null>;
   drained: Record<Ability, number>;
   changes: TempRow[];
   canEdit: boolean;
-  rulings: RulingSummary[];
-  staff: boolean;
 }) {
   const [state, action, pending] = useActionState(addTemporaryChange, idle);
   const [endState, endAction, ending] = useActionState(endTemporaryChange, idle);
@@ -714,12 +710,10 @@ export function TemporaryChangesPanel({
         A change lasts until it is ended here. The score itself stays as it is, and the changed score stays between 3 and 18
         (Jay&apos;s ruling ability-range). Each change shows in Jay&apos;s log.
       </p>
-      {(changes.length > 0 || editing) && (
-        <div className="text-xs text-subtle">
-          Bonuses and penalties still come from the full score until Jay rules.
-          <RulingNote ruling={TEMPORARY_RULING} rulings={rulings} staff={staff} />
-        </div>
-      )}
+      <p className="text-xs text-subtle">
+        While a score is changed, its bonuses and penalties follow the changed score, and a hit die rolled then uses it. Energy
+        drain still counts from the full score (table decision, 30 Nov 2026).
+      </p>
     </Panel>
   );
 }

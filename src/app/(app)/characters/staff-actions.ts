@@ -18,6 +18,8 @@ import {
   staffCapacity,
   type StaffAction,
 } from "@/lib/rules/staff";
+import { openTempChanges } from "@/lib/queries";
+import { bonusScores } from "@/lib/rules/temporary";
 import { requireUser, type CurrentUser } from "@/lib/session";
 
 /**
@@ -71,9 +73,10 @@ async function loadStaff(tx: Tx, id: string) {
     tx.select().from(inventory).where(eq(inventory.characterId, id)),
     tx.select().from(storedSpellEvents).where(eq(storedSpellEvents.characterId, id)),
   ]);
+  // Intelligence changed for a time counts (table decision temporary-scores).
   const capacity = staffCapacity(
     classes.map((k) => k.class),
-    c.int,
+    bonusScores(c, await openTempChanges([id], tx)).int,
   );
   const focus = items.find((i) => i.isSpellFocus) ?? null;
   return { c, capacity, items, focus, states: slotStates(events) };

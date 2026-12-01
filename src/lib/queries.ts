@@ -25,6 +25,19 @@ import {
 import { parseAdminIds } from "@/lib/roles";
 import { cappedLevelFor, countedHpLevel, levelsToRoll } from "@/lib/rules/advancement";
 import { belowHenchmanLevel, initialLoyalty, wouldLoop, type MinionChoice } from "@/lib/rules/minions";
+import { amountsFor, scoreNow } from "@/lib/rules/temporary";
+
+/**
+ * The changes for a time in force on these characters (src/lib/rules/temporary.ts),
+ * for bonusScores. Pass the open transaction to read inside it.
+ */
+export async function openTempChanges(ids: string[], exec: Pick<typeof db, "select"> = db) {
+  if (ids.length === 0) return [];
+  return exec
+    .select({ characterId: temporaryChanges.characterId, ability: temporaryChanges.ability, amount: temporaryChanges.amount })
+    .from(temporaryChanges)
+    .where(and(inArray(temporaryChanges.characterId, ids), isNull(temporaryChanges.endedAt)));
+}
 
 /** The picture's link, versioned by upload time so browsers can cache it (src/app/api/portraits). */
 function portraitUrl(characterId: string, updatedAt: Date | null) {
@@ -97,13 +110,20 @@ export async function listCharacters() {
         .where(inArray(storedSpellEvents.characterId, rows.map((r) => r.id)))
         .orderBy(storedSpellEvents.characterId, storedSpellEvents.slot, desc(storedSpellEvents.createdAt))
     : [];
-  return rows.map((r) => ({
-    ...r,
-    importFlagCount: r.importFlagCount.length,
-    portrait: portraitUrl(r.id, r.portraitAt),
-    items: gear.filter((g) => g.characterId === r.id),
-    staffEvents: staffEvents.filter((e) => e.characterId === r.id),
-  }));
+  const changes = await openTempChanges(rows.map((r) => r.id));
+  return rows.map((r) => {
+    const mine = changes.filter((ch) => ch.characterId === r.id);
+    return {
+      ...r,
+      importFlagCount: r.importFlagCount.length,
+      portrait: portraitUrl(r.id, r.portraitAt),
+      items: gear.filter((g) => g.characterId === r.id),
+      staffEvents: staffEvents.filter((e) => e.characterId === r.id),
+      // Dexterity and Intelligence with their changes for a time, for armor class (table decision temporary-scores).
+      bonusDex: r.dex === null ? null : scoreNow(r.dex, amountsFor(mine, "dex")).changed,
+      bonusInt: r.int === null ? null : scoreNow(r.int, amountsFor(mine, "int")).changed,
+    };
+  });
 }
 
 export async function getCharacter(id: string) {
@@ -258,18 +278,22 @@ export async function minionChoices(c: { id: string; masterId: string | null }, 
     (id) => all.find((r) => r.id === id)?.race ?? null,
   );
   const below = (id: string) => belowHenchmanLevel((levels.get(id) ?? []).map((k) => k.level));
+  // A master's Charisma with its changes for a time, as pairing uses it (table decision temporary-scores).
+  const changes = await openTempChanges(all.map((r) => r.id));
+  const chaOf = (r: { id: string; cha: number | null }) =>
+    r.cha === null ? null : scoreNow(r.cha, amountsFor(changes.filter((ch) => ch.characterId === r.id), "cha")).changed;
   // A master whose master was deleted serves no one.
   const serving = (r: { masterId: string | null }) => r.masterId !== null && masterOf.has(r.masterId);
   const others = all.filter((r) => r.id !== c.id && (viewer.staff || r.ownerId === viewer.userId));
 
   const toServe: MinionChoice[] = others
     .filter((r) => r.cha !== null && !wouldLoop(c.id, r.id, masterOf))
-    .map((r) => ({ id: r.id, name: r.name, ownerName: r.ownerName, loyalty: initialLoyalty(r.cha!), belowLevel: below(r.id) }));
+    .map((r) => ({ id: r.id, name: r.name, ownerName: r.ownerName, loyalty: initialLoyalty(chaOf(r)!), belowLevel: below(r.id) }));
   const toTake: MinionChoice[] =
     self && self.cha !== null
       ? others
           .filter((r) => !serving(r) && !wouldLoop(r.id, c.id, masterOf))
-          .map((r) => ({ id: r.id, name: r.name, ownerName: r.ownerName, loyalty: initialLoyalty(self.cha!), belowLevel: below(c.id) }))
+          .map((r) => ({ id: r.id, name: r.name, ownerName: r.ownerName, loyalty: initialLoyalty(chaOf(self)!), belowLevel: below(c.id) }))
       : [];
   return { masters: toServe, minions: toTake };
 }

@@ -162,6 +162,13 @@
       "when": 1796095274024,
       "tag": "0022_temporary_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796096165565,
+      "tag": "0023_temporary_scores_decided",
+      "breakpoints": true
     }
   ]
 }

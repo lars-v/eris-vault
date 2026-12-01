@@ -13,15 +13,16 @@ import { bandFor, carriedUnits, ENCUMBRANCE_SOURCE, unknownUnitItems } from "@/l
 import { isDrainable, type Drainable } from "@/lib/rules/energy-drain";
 import { raceFeatures, RACE_SOURCE } from "@/lib/rules/race";
 import { againstText, CLASS_SAVE_BONUSES, overlappingForms, RACE_SAVE_BONUSES, saveBonusesFor, totalAgainst } from "@/lib/rules/saves";
-import { amountsFor, scoreNow, type ScoreNow } from "@/lib/rules/temporary";
+import { amountsFor, bonusScores, scoreNow, type ScoreNow } from "@/lib/rules/temporary";
 
 /** Points drained from Strength or Constitution (WW p. 56). */
 const drainedOf = (c: { strDrained: number; conDrained: number }, a: Drainable) => (a === "str" ? c.strDrained : c.conDrained);
 
 /**
  * The score as it stands, under the ability's name: changes for a time
- * (src/lib/rules/temporary.ts) and points drained (WW p. 56). Bonuses still
- * come from the full score (pending rulings temporary-scores and drain-modifiers).
+ * (src/lib/rules/temporary.ts) and points drained (WW p. 56). Bonuses follow
+ * the changes (table decision temporary-scores) but not the drained points
+ * (pending drain-modifiers).
  */
 function nowText(s: ScoreNow, changed: boolean): string {
   const parts = [...(changed ? [`${formatModifier(s.change)} for a time`] : []), ...(s.drained > 0 ? [`${s.drained} drained`] : [])];
@@ -34,8 +35,13 @@ export type CharacterSheet = NonNullable<Awaited<ReturnType<typeof getCharacter>
 
 const divider = "divide-y divide-rule";
 
-/** The six scores and their modifiers (WW p. 5). */
+/**
+ * The six scores and their modifiers (WW p. 5). A score changed for a time
+ * shows its modifier, reading and writing, and survive adversity from the
+ * changed score (table decision temporary-scores).
+ */
 export function AbilitiesPanel({ c, handSet }: { c: CharacterSheet; handSet: ReactNode }) {
+  const b = bonusScores(c, c.tempChanges);
   return (
     <Panel title="Abilities" aside={ABILITY_SOURCE}>
       {ABILITIES.map((a) => {
@@ -48,9 +54,9 @@ export function AbilitiesPanel({ c, handSet }: { c: CharacterSheet; handSet: Rea
             </div>
           );
         }
-        const mod = abilityModifier(score);
         const amounts = amountsFor(c.tempChanges, a);
         const now = scoreNow(score, amounts, isDrainable(a) ? drainedOf(c, a) : 0);
+        const mod = abilityModifier(now.changed);
         return (
           <div key={a} className="flex items-center gap-4 rounded-xl border border-line px-4 py-2">
             <div className="relative h-12 w-14 flex-none">
@@ -80,14 +86,14 @@ export function AbilitiesPanel({ c, handSet }: { c: CharacterSheet; handSet: Rea
           </div>
         );
       })}
-      {canReadAndWrite(c.int) === false && (
+      {canReadAndWrite(b.int) === false && (
         <p className="text-sm text-amber">
-          Can&apos;t read or write: Intelligence {c.int} (WW p. 11{c.int === 3 ? "" : "; Jay's ruling for 4 to 6"}).
+          Can&apos;t read or write: Intelligence {b.int} (WW p. 11{b.int === 3 ? "" : "; Jay's ruling for 4 to 6"}).
         </p>
       )}
-      {c.con !== null && (
+      {b.con !== null && (
         <p className="text-xs text-subtle">
-          Survive adversity, Constitution {c.con}: {surviveAdversity(c.con)}% chance (table ruling, 25 Nov 2026).
+          Survive adversity, Constitution {b.con}: {surviveAdversity(b.con)}% chance (table ruling, 25 Nov 2026).
         </p>
       )}
       {handSet}

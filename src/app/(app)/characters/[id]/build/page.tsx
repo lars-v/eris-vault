@@ -7,6 +7,7 @@ import { Chip, PageHeader, Panel } from "@/components/ui";
 import type { CharacterClass, Race } from "@/db/schema";
 import { buildSteps } from "@/lib/guide";
 import { getCharacter } from "@/lib/queries";
+import { bonusScores } from "@/lib/rules/temporary";
 import { can } from "@/lib/roles";
 import { ABILITIES, ABILITY_NAMES, abilityModifier, formatModifier } from "@/lib/rules/abilities";
 import { CLASS_NAMES } from "@/lib/rules/advancement";
@@ -274,7 +275,7 @@ export default async function BuildPage({
                       {CLASS_NAMES[k.class]}
                     </span>
                   ))}
-                  , plus your Constitution modifier ({formatModifier(abilityModifier(c.con!))}), at least 3.
+                  , plus your Constitution modifier ({formatModifier(abilityModifier(bonusScores(c, c.tempChanges).con!))}), at least 3.
                   {c.race === "elf" && " An elf rolls once for each class and keeps the two apart (WW p. 10; Jay's ruling)."}
                   {c.race === "dwarf" && " A dwarf also rolls 1d6 for sight in the dark: a 1 or 2 sees up to 30' underground (WW p. 10; Jay's ruling)."}
                 </span>

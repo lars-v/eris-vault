@@ -48,8 +48,11 @@ export function RulingCard({ ruling, examples }: { ruling: RulingView; examples:
           <div className="flex min-w-0 flex-col gap-1">
             <p className="whitespace-pre-line text-sm text-lime">{ruling.answer}</p>
             <p className="text-xs text-subtle">
+              {/* An answer recorded by a migration names who gave it in the sources line, not here. */}
               {ruling.decidedAt
-                ? `Answered by ${ruling.decidedByName ?? "unknown"}, ${ruling.decidedAt}`
+                ? ruling.decidedByName
+                  ? `Answered by ${ruling.decidedByName}, ${ruling.decidedAt}`
+                  : `Answered ${ruling.decidedAt}`
                 : "On file from the start"}
             </p>
           </div>

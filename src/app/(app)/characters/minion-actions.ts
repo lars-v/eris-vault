@@ -8,6 +8,8 @@ import { characters } from "@/db/schema";
 import { writeAudit } from "@/lib/audit";
 import { can } from "@/lib/roles";
 import { assignmentProblem, checkLoyalty, initialLoyalty } from "@/lib/rules/minions";
+import { openTempChanges } from "@/lib/queries";
+import { bonusScores } from "@/lib/rules/temporary";
 import { requireUser } from "@/lib/session";
 
 /**
@@ -79,7 +81,9 @@ export async function assignMinion(_prev: MinionResult, formData: FormData): Pro
       }
       const problem = assignmentProblem(minion, master, masterOf);
       if (problem) throw new Error(problem);
-      const loyalty = initialLoyalty(master.cha!);
+      // Charisma changed for a time counts (table decision temporary-scores).
+      const cha = bonusScores(master, await openTempChanges([master.id], tx)).cha ?? master.cha!;
+      const loyalty = initialLoyalty(cha);
       await tx.update(characters).set({ masterId, loyalty, updatedAt: new Date() }).where(eq(characters.id, minionId));
       await writeAudit(
         viewer,
@@ -87,7 +91,7 @@ export async function assignMinion(_prev: MinionResult, formData: FormData): Pro
           action: "minion.assigned",
           characterId: minionId,
           before: { masterId: minion.masterId, loyalty: minion.loyalty },
-          after: { masterId, master: master.name, loyalty, cha: master.cha },
+          after: { masterId, master: master.name, loyalty, cha },
         },
         tx,
       );

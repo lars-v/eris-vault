@@ -9,7 +9,7 @@
 //   PLAYWRIGHT=/path/to/node_modules/playwright node e2e/temporary-changes.mjs
 //
 // Needs an approved character owned by u-pat (APPROVED, default "Test
-// Conjurer", Strength 13 or less and Constitution 5 or more) and a submitted
+// Conjurer", Strength 13 or less and Constitution 5 to 16) and a submitted
 // one (SUBMITTED, default "Raz", Dexterity 4 or more), with no changes in force. Ends every
 // change it adds and puts drained points back. Screenshots go to SHOTS if set.
 // NO_HMR=1 when the server is `next dev`.
@@ -34,7 +34,7 @@ const load = async (name, status, ok) => {
   assert.equal(n, 0, `${name} already has changes in force`);
   return c;
 };
-const approved = await load(process.env.APPROVED ?? "Test Conjurer", "approved", (c) => c.str <= 13 && c.con >= 5);
+const approved = await load(process.env.APPROVED ?? "Test Conjurer", "approved", (c) => c.str <= 13 && c.con >= 5 && c.con <= 16);
 const submitted = await load(process.env.SUBMITTED ?? "Raz", "submitted", (c) => c.dex >= 4);
 const open = async (id) =>
   (await sql`select ability, amount, reason, added_by from temporary_changes where character_id = ${id} and ended_at is null order by created_at`).map((r) => ({ ...r }));
@@ -63,6 +63,11 @@ const as = async (token) => {
 const shot = async (page, name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
 const panelOf = (page) => page.locator("section", { has: page.getByRole("heading", { name: "Temporary changes" }) });
 const abilities = (page) => page.locator("section", { has: page.getByRole("heading", { name: "Abilities" }) });
+/** WW p. 5, and the sheet's way of writing it. */
+const mod = (s) => (s === 3 ? -2 : s <= 6 ? -1 : s <= 14 ? 0 : s <= 17 ? 1 : 2);
+const fmt = (m) => (m > 0 ? `+${m}` : m < 0 ? `−${-m}` : "0");
+/** The modifier box on one ability's row. */
+const modBox = (page, name) => abilities(page).locator("div.rounded-xl").filter({ hasText: name.toUpperCase() }).locator("div.min-w-11");
 
 /** Opens the form, picks the score, types the amount and cause, and presses Raise or Lower. */
 async function add(page, ability, amount, reason, button) {
@@ -89,7 +94,7 @@ try {
   await panel.getByLabel("How many points?").fill("5");
   await panel.getByRole("button", { name: `Raise: ${str + 5} now` }).waitFor();
   await panel.getByRole("button", { name: `Lower: ${str - 5} now` }).waitFor();
-  await panel.getByText("Waiting on Jay's ruling (temporary-scores).").waitFor();
+  await panel.getByText("its bonuses and penalties follow the changed score", { exact: false }).waitFor();
   await panel.getByLabel("What causes it?").fill("Strength spell, 8 game hours");
   await panel.getByRole("button", { name: /^Raise/ }).click();
   await panel.getByText("Strength spell, 8 game hours").waitFor();
@@ -97,6 +102,9 @@ try {
   assert.deepEqual(await open(approved.id), [{ ability: "str", amount: 5, reason: "Strength spell, 8 game hours", added_by: "u-pat" }]);
   // The score itself stays as it is.
   assert.equal((await sql`select str from characters where id = ${approved.id}`)[0].str, str);
+  // Bonuses follow the changed score (table decision temporary-scores).
+  assert.equal(await modBox(pat, "Strength").textContent(), fmt(mod(str + 5)));
+  await pat.getByText(`Strength bonuses and penalties (${fmt(mod(str + 5))} here) apply to melee rolls`).waitFor();
   // A player's change is audited, so Jay sees it.
   assert.equal(await audits(approved.id, "character.temporary_added"), auditBase.added + 1);
 
@@ -104,6 +112,7 @@ try {
   await add(pat, "Strength", 18 - str, "Potion of giant strength", `Raise: 18 now`);
   await panel.getByText("Potion of giant strength").waitFor();
   await abilities(pat).getByText(`+${18 - str + 5} for a time: 18 now (kept within 3 to 18, Jay's ruling)`, { exact: true }).waitFor();
+  assert.equal(await modBox(pat, "Strength").textContent(), "+2");
 
   // A change and energy drain on the same score: the change, then the drained points.
   await sql`update characters set con_drained = 3 where id = ${approved.id}`;
@@ -114,11 +123,23 @@ try {
   await drainPanel.getByText(`Constitution ${con}, 3 drained: ${con - 5} now`, { exact: true }).waitFor();
   await shot(pat, "temporary-changes");
 
+  // Constitution raised to 15: survive adversity and the next hit die follow it, drain doesn't.
+  await add(pat, "Constitution", 17 - con, "Potion of vitality", /^Raise/);
+  await abilities(pat).getByText(`+${15 - con} for a time, 3 drained: 12 now (WW p. 56)`, { exact: true }).waitFor();
+  await abilities(pat).getByText("Survive adversity, Constitution 15: 100% chance").waitFor();
+  assert.equal(await modBox(pat, "Constitution").textContent(), "+1");
+  const levels = pat.locator("section", { has: pat.getByRole("heading", { name: "Levels and hit points" }) });
+  if ((await levels.getByText(/hit die is 1d6/).count()) > 0) await levels.getByText(/\+1 for Constitution/).waitFor();
+  await drainPanel.getByText(`Constitution ${con}, 3 drained: 12 now`, { exact: true }).waitFor();
+  await panel.getByRole("button", { name: `End +${17 - con} Constitution, Potion of vitality` }).click();
+  await abilities(pat).getByText(`−2 for a time, 3 drained: ${con - 5} now (WW p. 56)`, { exact: true }).waitFor();
+
   // Ending a change puts the score back.
   await panel.getByRole("button", { name: "End +5 Strength, Strength spell, 8 game hours" }).click();
   await abilities(pat).getByText(`+${18 - str} for a time: 18 now`, { exact: true }).waitFor();
   assert.equal((await open(approved.id)).length, 2);
-  assert.equal(await audits(approved.id, "character.temporary_ended"), auditBase.ended + 1);
+  // Two ended so far: the potion of vitality and the Strength spell.
+  assert.equal(await audits(approved.id, "character.temporary_ended"), auditBase.ended + 2);
 
   // Ending a change that another tab already ended is refused.
   const pat2 = await as("tok-pat");
@@ -146,7 +167,6 @@ try {
   await jay.goto(`${BASE}/characters/${submitted.id}`);
   await add(jay, "Dexterity", 1, "Cursed ring", /^Lower/);
   await abilities(jay).getByText(`−1 for a time: ${submitted.dex - 1} now`, { exact: true }).waitFor();
-  await panelOf(jay).getByRole("link", { name: "Open ruling: temporary-scores" }).waitFor();
   assert.deepEqual(await open(submitted.id), [{ ability: "dex", amount: -1, reason: "Cursed ring", added_by: "u-jay" }]);
   assert.equal(await audits(submitted.id, "character.temporary_added"), auditBase.jay + 1);
   await shot(jay, "temporary-changes-jay");
