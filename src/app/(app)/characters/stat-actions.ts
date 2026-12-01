@@ -2,9 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
-import { and, eq, isNull, max } from "drizzle-orm";
+import { and, count, eq, isNull, max } from "drizzle-orm";
 import { db } from "@/db";
-import { characterClasses, characters, hitDice, rolls } from "@/db/schema";
+import { characterClasses, characters, hitDice, rolls, temporaryChanges } from "@/db/schema";
 import { writeAudit } from "@/lib/audit";
 import { can } from "@/lib/roles";
 import { ABILITIES } from "@/lib/rules/abilities";
@@ -25,12 +25,14 @@ import {
   type OverrideClass,
   type OverrideInput,
 } from "@/lib/rules/overrides";
+import { checkTempChange, isAbility } from "@/lib/rules/temporary";
 import { requireUser, type CurrentUser } from "@/lib/session";
 
 /**
  * Editing stats by hand on the character sheet (see src/lib/rules/overrides.ts).
  * Hit points and coins: the player on an approved character, Jay and admins on
- * submitted ones too. Overrides: Jay and admins only, with a reason, audited.
+ * submitted ones too. Scores changed for a time: the same people, every change
+ * audited. Overrides: Jay and admins only, with a reason, audited.
  */
 
 export type StatResult = { error: string | null; at: number };
@@ -163,6 +165,81 @@ async function setCoinsImpl(formData: FormData) {
     return before;
   });
   if (result) await audit(viewer, "character.coins_changed", id, result, coins);
+  refresh(id);
+}
+
+/* ---------- Scores changed for a time ---------- */
+
+/**
+ * Checks the viewer may change scores for a time on this character now: the
+ * player once approved, Jay and admins once submitted, like energy drain.
+ */
+function checkTemporary(viewer: CurrentUser, c: typeof characters.$inferSelect) {
+  if (!can.editPlayState(viewer, c)) throw new Error("Only the player or Jay can change this character's scores for a time.");
+  const staff = can.approve(viewer);
+  if (!playStateOpen(c.status, staff)) {
+    throw new Error(
+      staff ? "Scores change for a time once the character is submitted." : "You can change scores for a time once Jay approves the character.",
+    );
+  }
+}
+
+/**
+ * Raises or lowers one score for a time (src/lib/rules/temporary.ts), for
+ * example by a Strength spell (WW p. 45). The score itself stays as it is. A
+ * player can't otherwise change abilities once hit points are rolled, so every
+ * change is audited, the player's too, and Jay sees it.
+ */
+async function addTemporaryChangeImpl(formData: FormData) {
+  const viewer = await requireUser();
+  const id = str(formData, "id");
+  const input = { ability: str(formData, "ability"), mode: str(formData, "mode"), amount: num(formData, "amount"), reason: str(formData, "reason") };
+  await db.transaction(async (tx) => {
+    const c = await lockCharacter(tx, id);
+    checkTemporary(viewer, c);
+    const [open] = await tx
+      .select({ n: count() })
+      .from(temporaryChanges)
+      .where(and(eq(temporaryChanges.characterId, id), isNull(temporaryChanges.endedAt)));
+    const change = checkTempChange(isAbility(input.ability) ? c[input.ability] : null, input, open?.n ?? 0);
+    if (typeof change === "string") throw new Error(change);
+    const [row] = await tx
+      .insert(temporaryChanges)
+      .values({ characterId: id, ...change, addedBy: viewer.userId })
+      .returning({ id: temporaryChanges.id });
+    await tx.update(characters).set({ updatedAt: new Date() }).where(eq(characters.id, id));
+    await writeAudit(viewer, { action: "character.temporary_added", characterId: id, before: null, after: { change: row.id, ...change } }, tx);
+  });
+  refresh(id);
+}
+
+/** Ends a change: the score goes back as it was. The row stays, with who ended it. */
+async function endTemporaryChangeImpl(formData: FormData) {
+  const viewer = await requireUser();
+  const id = str(formData, "id");
+  const changeId = str(formData, "changeId");
+  if (!UUID.test(changeId)) throw new Error("Unknown change");
+  await db.transaction(async (tx) => {
+    const c = await lockCharacter(tx, id);
+    checkTemporary(viewer, c);
+    const [row] = await tx
+      .update(temporaryChanges)
+      .set({ endedAt: new Date(), endedBy: viewer.userId })
+      .where(and(eq(temporaryChanges.id, changeId), eq(temporaryChanges.characterId, id), isNull(temporaryChanges.endedAt)))
+      .returning();
+    if (!row) throw new Error("That change has already ended.");
+    await tx.update(characters).set({ updatedAt: new Date() }).where(eq(characters.id, id));
+    await writeAudit(
+      viewer,
+      {
+        action: "character.temporary_ended",
+        characterId: id,
+        before: { change: row.id, ability: row.ability, amount: row.amount, reason: row.reason },
+        after: null,
+      },
+      tx,
+    );
+  });
   refresh(id);
 }
 
@@ -349,6 +426,14 @@ export async function changeHitPoints(_prev: StatResult, formData: FormData): Pr
 
 export async function changeDrain(_prev: StatResult, formData: FormData): Promise<StatResult> {
   return guard(formData, changeDrainImpl);
+}
+
+export async function addTemporaryChange(_prev: StatResult, formData: FormData): Promise<StatResult> {
+  return guard(formData, addTemporaryChangeImpl);
+}
+
+export async function endTemporaryChange(_prev: StatResult, formData: FormData): Promise<StatResult> {
+  return guard(formData, endTemporaryChangeImpl);
 }
 
 export async function setCoins(_prev: StatResult, formData: FormData): Promise<StatResult> {

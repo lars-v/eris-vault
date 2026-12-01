@@ -16,6 +16,7 @@ import {
   rulings,
   sheetUploads,
   storedSpellEvents,
+  temporaryChanges,
   users,
   type CharacterClass,
   type CharacterStatus,
@@ -127,7 +128,7 @@ export async function getCharacter(id: string) {
     .from(inventory)
     .where(eq(inventory.characterId, id))
     .orderBy(asc(inventory.name));
-  const [characterRolls, grants, levelDice, staffEvents] = await Promise.all([
+  const [characterRolls, grants, levelDice, staffEvents, tempChanges] = await Promise.all([
     listRolls({ characterId: id }),
     openGrants(id),
     db
@@ -151,10 +152,24 @@ export async function getCharacter(id: string) {
       .leftJoin(users, eq(users.id, storedSpellEvents.actorId))
       .where(eq(storedSpellEvents.characterId, id))
       .orderBy(desc(storedSpellEvents.createdAt)),
+    // Scores changed for a time, while in force (src/lib/rules/temporary.ts).
+    db
+      .select({
+        id: temporaryChanges.id,
+        ability: temporaryChanges.ability,
+        amount: temporaryChanges.amount,
+        reason: temporaryChanges.reason,
+        createdAt: temporaryChanges.createdAt,
+        addedByName: users.name,
+      })
+      .from(temporaryChanges)
+      .leftJoin(users, eq(users.id, temporaryChanges.addedBy))
+      .where(and(eq(temporaryChanges.characterId, id), isNull(temporaryChanges.endedAt)))
+      .orderBy(asc(temporaryChanges.createdAt)),
   ]);
   const abilityRoll = c.abilityRollId ? characterRolls.find((r) => r.id === c.abilityRollId) ?? null : null;
   const { master, minions } = await minionLinks(c);
-  return { ...c, ownerName: owner?.name ?? null, portrait: portraitUrl(id, pic?.updatedAt ?? null), classes, items, rolls: characterRolls, grants, abilityRoll, levelDice, staffEvents, master, minions };
+  return { ...c, ownerName: owner?.name ?? null, portrait: portraitUrl(id, pic?.updatedAt ?? null), classes, items, rolls: characterRolls, grants, abilityRoll, levelDice, staffEvents, tempChanges, master, minions };
 }
 
 /** Each class's level, the one being played first (WW pp. 7-10). */

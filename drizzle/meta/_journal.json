@@ -155,6 +155,13 @@
       "when": 1796090109294,
       "tag": "0021_starting_items",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796095274024,
+      "tag": "0022_temporary_changes",
+      "breakpoints": true
     }
   ]
 }

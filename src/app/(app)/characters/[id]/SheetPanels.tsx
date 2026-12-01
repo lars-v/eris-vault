@@ -10,12 +10,24 @@ import { ABILITIES, ABILITY_NAMES, ABILITY_SOURCE, abilityModifier, canReadAndWr
 import { ADVANCEMENT_SOURCE, cappedLevelFor, CLASS_NAMES } from "@/lib/rules/advancement";
 import { armorClassWorking, ARMOR_CLASS_SOURCE, type ArmorClass } from "@/lib/rules/armor";
 import { bandFor, carriedUnits, ENCUMBRANCE_SOURCE, unknownUnitItems } from "@/lib/rules/encumbrance";
-import { currentScore, isDrainable, type Drainable } from "@/lib/rules/energy-drain";
+import { isDrainable, type Drainable } from "@/lib/rules/energy-drain";
 import { raceFeatures, RACE_SOURCE } from "@/lib/rules/race";
 import { againstText, CLASS_SAVE_BONUSES, overlappingForms, RACE_SAVE_BONUSES, saveBonusesFor, totalAgainst } from "@/lib/rules/saves";
+import { amountsFor, scoreNow, type ScoreNow } from "@/lib/rules/temporary";
 
 /** Points drained from Strength or Constitution (WW p. 56). */
 const drainedOf = (c: { strDrained: number; conDrained: number }, a: Drainable) => (a === "str" ? c.strDrained : c.conDrained);
+
+/**
+ * The score as it stands, under the ability's name: changes for a time
+ * (src/lib/rules/temporary.ts) and points drained (WW p. 56). Bonuses still
+ * come from the full score (pending rulings temporary-scores and drain-modifiers).
+ */
+function nowText(s: ScoreNow, changed: boolean): string {
+  const parts = [...(changed ? [`${formatModifier(s.change)} for a time`] : []), ...(s.drained > 0 ? [`${s.drained} drained`] : [])];
+  const notes = [...(s.limited ? ["kept within 3 to 18, Jay's ruling"] : []), ...(s.drained > 0 ? ["WW p. 56"] : [])];
+  return `${parts.join(", ")}: ${s.now} now${notes.length > 0 ? ` (${notes.join("; ")})` : ""}`;
+}
 
 /** Everything the sheet page loads for one character. */
 export type CharacterSheet = NonNullable<Awaited<ReturnType<typeof getCharacter>>>;
@@ -37,6 +49,8 @@ export function AbilitiesPanel({ c, handSet }: { c: CharacterSheet; handSet: Rea
           );
         }
         const mod = abilityModifier(score);
+        const amounts = amountsFor(c.tempChanges, a);
+        const now = scoreNow(score, amounts, isDrainable(a) ? drainedOf(c, a) : 0);
         return (
           <div key={a} className="flex items-center gap-4 rounded-xl border border-line px-4 py-2">
             <div className="relative h-12 w-14 flex-none">
@@ -48,9 +62,11 @@ export function AbilitiesPanel({ c, handSet }: { c: CharacterSheet; handSet: Rea
             <div className="flex flex-1 flex-col text-sm font-semibold tracking-wide">
               {ABILITY_NAMES[a].toUpperCase()}
               {c.manualFields.includes(a) && <span className="text-xs font-normal tracking-normal text-amber">Set by hand</span>}
-              {isDrainable(a) && drainedOf(c, a) > 0 && (
-                <span className="text-xs font-normal tracking-normal text-ember">
-                  {drainedOf(c, a)} drained: {currentScore(score, drainedOf(c, a))} now (WW p. 56)
+              {(amounts.length > 0 || now.drained > 0) && (
+                <span
+                  className={`text-xs font-normal tracking-normal ${now.now < score ? "text-ember" : now.now > score ? "text-lime" : "text-muted"}`}
+                >
+                  {nowText(now, amounts.length > 0)}
                 </span>
               )}
             </div>

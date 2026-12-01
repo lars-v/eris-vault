@@ -275,6 +275,38 @@ export const storedSpellEvents = pgTable(
 );
 
 /**
+ * An ability score changed for a time, for example by a Strength spell (WW
+ * p. 45): src/lib/rules/temporary.ts. The score on `characters` stays as it
+ * is; `amount` (signed) sits beside it while the change is in force. Ending a
+ * change sets `ended_at` and keeps the row, so who added and ended it stays on
+ * record.
+ */
+export const temporaryChanges = pgTable(
+  "temporary_changes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id),
+    ability: text("ability").$type<"str" | "int" | "wis" | "dex" | "con" | "cha">().notNull(),
+    amount: smallint("amount").notNull(),
+    // What causes it, as typed on the sheet ("Strength spell, 8 game hours").
+    reason: text("reason").notNull(),
+    addedBy: text("added_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+    endedAt: timestamp("ended_at", { mode: "date" }),
+    endedBy: text("ended_by").references(() => users.id),
+  },
+  (t) => [
+    index("temporary_changes_open").on(t.characterId).where(sql`${t.endedAt} is null`),
+    check("temporary_changes_ability_check", sql`${t.ability} in ('str', 'int', 'wis', 'dex', 'con', 'cha')`),
+    check("temporary_changes_amount_check", sql`${t.amount} between -15 and 15 and ${t.amount} <> 0`),
+  ],
+);
+
+/**
  * The hit points added for one new level of one class: a rolled hit die
  * (WW p. 6), or from 10th level a fixed amount with no roll (WW pp. 7-9), so
  * `roll_id` is null then. `gain` is what it added to maximum hit points; at

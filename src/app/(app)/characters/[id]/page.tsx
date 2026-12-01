@@ -8,6 +8,7 @@ import { CATALOG, catalogItem, classAllows, type Wielder } from "@/lib/rules/equ
 import { overrideOpen, playStateOpen } from "@/lib/rules/overrides";
 import { castsSpells } from "@/lib/rules/spells";
 import { staffCapacity } from "@/lib/rules/staff";
+import { amountsFor, TEMPORARY_RULING } from "@/lib/rules/temporary";
 import { weaponTable } from "@/lib/rules/weapons";
 import { can } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
@@ -17,7 +18,7 @@ import { GmToolsPanel } from "./GmToolsPanel";
 import { LevelPanel } from "./LevelPanel";
 import { hasMinionPanel, MINION_RULINGS, MinionsPanel } from "./MinionsPanel";
 import { NotesPanel } from "./NotesPanel";
-import { CoinsPanel, EnergyDrainPanel, HitPointsPanel } from "./PlayStatePanels";
+import { CoinsPanel, EnergyDrainPanel, HitPointsPanel, TemporaryChangesPanel } from "./PlayStatePanels";
 import { SheetHeader } from "./SheetHeader";
 import {
   AbilitiesPanel,
@@ -70,15 +71,20 @@ export default async function CharacterPage({
   const staffCap = staffCapacity(c.classes.map((k) => k.class), c.int);
   const showStaff = staffCap > 0 || c.items.some((i) => i.isSpellFocus) || c.staffEvents.length > 0;
 
+  // Scores changed for a time (src/lib/rules/temporary.ts): tracked like energy drain.
+  const inPlay = c.status === "submitted" || c.status === "approved";
+  const showTemp = inPlay && (canPlay || c.tempChanges.length > 0);
+
   // Minions (WW pp. 12-15): a player pairs their own characters, Jay and admins any two (can.assignMinion).
   const canPair = staff || isOwner;
-  const [sheets, overrides, staffRulings, elfRulings, choices] = await Promise.all([
+  const [sheets, overrides, staffRulings, elfRulings, choices, tempRulings] = await Promise.all([
     staff || isOwner ? sheetsForCharacter(c.id) : [],
     // Who set abilities or maximum hit points by hand. The reason shows to the player and staff.
     c.manualFields.length > 0 ? statOverrides(c.id) : [],
     showStaff ? rulingsByKey(STAFF_RULINGS) : [],
     c.race === "elf" ? rulingsByKey(ELF_RULINGS) : [],
     canPair ? minionChoices(c, { userId: viewer.userId, staff }) : null,
+    showTemp ? rulingsByKey([TEMPORARY_RULING]) : [],
   ]);
   const showMinions = hasMinionPanel(c, choices);
   const minionRulings = showMinions ? await rulingsByKey(MINION_RULINGS) : [];
@@ -177,12 +183,31 @@ export default async function CharacterPage({
         <div className={`grid items-start gap-5 ${active ? "lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]" : ""}`}>
           <div className={active ? "flex min-w-0 flex-col gap-5" : "grid items-start gap-5 md:grid-cols-2"}>
             <AbilitiesPanel c={c} handSet={handSetNote(ABILITIES)} />
-            {(c.status === "submitted" || c.status === "approved") && (canPlay || c.strDrained > 0 || c.conDrained > 0) && (
+            {inPlay && (canPlay || c.strDrained > 0 || c.conDrained > 0) && (
               <EnergyDrainPanel
                 id={c.id}
                 scores={{ str: c.str, con: c.con }}
                 drained={{ str: c.strDrained, con: c.conDrained }}
+                changed={{ str: amountsFor(c.tempChanges, "str"), con: amountsFor(c.tempChanges, "con") }}
                 canEdit={canPlay}
+              />
+            )}
+            {showTemp && (
+              <TemporaryChangesPanel
+                id={c.id}
+                scores={{ str: c.str, int: c.int, wis: c.wis, dex: c.dex, con: c.con, cha: c.cha }}
+                drained={{ str: c.strDrained, int: 0, wis: 0, dex: 0, con: c.conDrained, cha: 0 }}
+                changes={c.tempChanges.map((t) => ({
+                  id: t.id,
+                  ability: t.ability,
+                  amount: t.amount,
+                  reason: t.reason,
+                  added: t.createdAt.toISOString().slice(0, 10),
+                  addedByName: t.addedByName,
+                }))}
+                canEdit={canPlay}
+                rulings={tempRulings}
+                staff={staff}
               />
             )}
             <RacePanel
@@ -198,7 +223,7 @@ export default async function CharacterPage({
 
           {active && (
             <div className="flex min-w-0 flex-col gap-5">
-              {(c.status === "submitted" || c.status === "approved") && (
+              {inPlay && (
                 <LevelPanel
                   characterId={c.id}
                   race={c.race}

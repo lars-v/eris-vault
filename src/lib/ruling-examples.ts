@@ -194,6 +194,13 @@ export const RULING_EXAMPLES: Record<string, RulingExample[]> = {
     { answer: "No. Bonuses and penalties keep coming from the full score while the points come back.", basis: NOW },
     { answer: "Yes. While drained, every bonus and penalty follows the lowered score, and a hit die rolled then uses it." },
   ],
+  "temporary-scores": [
+    { answer: "No. Bonuses and penalties keep coming from the full score, and drain counts from the full score.", basis: NOW },
+    {
+      answer: "Yes. While a score is changed, every bonus and penalty follows the changed score, and a hit die rolled then uses it. Drain counts from the full score.",
+      basis: "WW p. 45: Strength raised to 18 by the spell makes the roll for 18 Strength",
+    },
+  ],
   "scroll-spell-lists": [
     { answer: "Jay names the druid, illusionist and missing-level spells.", basis: NOW },
     { answer: "Treat druid scrolls as cleric and illusionist scrolls as magic-user, and roll the spells from the WW lists." },
