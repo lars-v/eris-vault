@@ -16,6 +16,9 @@ export type GearItem = {
   isSpellFocus: boolean;
   /** Set when the class can't use the price-list item (classAllows). It may still carry it. */
   warn: string | null;
+  notes: string | null;
+  /** The item the character picked to start with (src/lib/rules/starting-items.ts). */
+  starting: boolean;
 };
 
 export type GearCatalogRow = {
@@ -137,6 +140,8 @@ function ItemMeta({ item }: { item: GearItem }) {
   return (
     <>
       {item.isMagic && <span className="text-xs text-lime">Magic: counts 0</span>}
+      {item.starting && <span className="text-xs text-subtle">Starting item (Jay&apos;s ruling)</span>}
+      {item.notes && <span className="text-xs text-muted">{item.notes}</span>}
       {item.isSpellFocus && <span className="text-xs text-lime">Spell focus: stores spells</span>}
       {item.location !== "carried" && <span className="text-xs text-subtle">{item.location === "mount" ? "On the mount" : "Stashed"}: not carried</span>}
       {item.warn && <span className="text-xs text-amber">Carried, not used: {item.warn}</span>}

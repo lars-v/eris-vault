@@ -148,6 +148,13 @@
       "when": 1796089342894,
       "tag": "0020_minions",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796090109294,
+      "tag": "0021_starting_items",
+      "breakpoints": true
     }
   ]
 }

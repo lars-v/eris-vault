@@ -194,9 +194,10 @@ export const RULING_EXAMPLES: Record<string, RulingExample[]> = {
     { answer: "No. Bonuses and penalties keep coming from the full score while the points come back.", basis: NOW },
     { answer: "Yes. While drained, every bonus and penalty follows the lowered score, and a hit die rolled then uses it." },
   ],
-  "starting-magic-item-list": [
-    { answer: "Jay hands out each new character's magic item; the vault doesn't need a list.", basis: NOW },
-    { answer: "Use the magic items in Monsters & Treasure. The player picks one and Jay approves it." },
+  "starting-magic-sword": [
+    { answer: "No. A starting +1 sword is a plain +1 sword, with no alignment or intelligence.", basis: NOW },
+    { answer: "Yes. Roll its alignment, Intelligence and egoism as for a found sword.", basis: "Monsters & Treasure pp. 27-29" },
+    { answer: "It has the character's alignment and no intelligence." },
   ],
   "minion-limit": [
     { answer: "Yes. A character may have 5 minions, plus or minus the Charisma bonus.", basis: "WW pp. 5-6" },

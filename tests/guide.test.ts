@@ -40,7 +40,7 @@ describe("welcome guide", () => {
 
 describe("build guide", () => {
   it("walks the build page in order and ends at sending to Jay", () => {
-    expect(targets(buildSteps())).toEqual(["abilities", "identity", "hp", "gold", "kit", "send"]);
+    expect(targets(buildSteps())).toEqual(["abilities", "identity", "hp", "gold", "kit", "magic-item", "send"]);
   });
 
   it("names a source for every step that states a rule", () => {

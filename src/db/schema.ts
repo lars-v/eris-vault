@@ -117,6 +117,13 @@ export const characters = pgTable("characters", {
   // ruling dwarf-darkvision). Null until rolled, and for everyone else.
   darkSightRollId: uuid("dark_sight_roll_id"),
   darkSight: boolean("dark_sight"),
+  // The one magic item a new character picks (src/lib/rules/starting-items.ts;
+  // Jay's rulings starting-magic-items and starting-magic-item-list). Null until
+  // picked. A rolled pick keeps its roll and is final. `starting_item_inventory_id`
+  // is the gear row it added (no foreign key: the player may remove the item).
+  startingItem: text("starting_item"),
+  startingItemRollId: uuid("starting_item_roll_id"),
+  startingItemInventoryId: uuid("starting_item_inventory_id"),
   // The active class's hit points and 1st-level roll, copied from
   // character_classes by a database trigger (drizzle/0018_class_hit_points.sql).
   // Read them here; write them on the class row, never here.
@@ -217,7 +224,7 @@ export const inventory = pgTable("inventory", {
   isSpellFocus: boolean("is_spell_focus"),
 }, (t) => [uniqueIndex("inventory_one_spell_focus").on(t.characterId).where(sql`${t.isSpellFocus}`)]);
 
-export type RollPurpose = "abilities" | "hp" | "gold" | "level-hp" | "dark-sight" | "play";
+export type RollPurpose = "abilities" | "hp" | "gold" | "level-hp" | "dark-sight" | "magic-item" | "play";
 
 /** Insert-only. Every die is kept. */
 export const rolls = pgTable("rolls", {
@@ -300,7 +307,7 @@ export const rollGrants = pgTable("roll_grants", {
   characterId: uuid("character_id")
     .notNull()
     .references(() => characters.id),
-  purpose: text("purpose").$type<Exclude<RollPurpose, "play" | "level-hp" | "dark-sight">>().notNull(),
+  purpose: text("purpose").$type<Exclude<RollPurpose, "play" | "level-hp" | "dark-sight" | "magic-item">>().notNull(),
   grantedBy: text("granted_by")
     .notNull()
     .references(() => users.id),

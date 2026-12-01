@@ -114,6 +114,12 @@ export function buildSteps(): GuideStep[] {
       source: EQUIPMENT_SOURCE,
     },
     {
+      target: "magic-item",
+      title: "Magic item",
+      body: "Each new character starts with one magic item: a +1 weapon, +1 armor, a +1 shield, a treasure map, or a roll on a table. Or take none, for example for a minion. A rolled pick is final.",
+      source: "Jay's ruling, 30 Nov 2026",
+    },
+    {
       target: "send",
       title: "Send to Jay",
       body: "When steps 1 to 4 are done, send the character to Jay. Until Jay approves it, you can still come back here to change it, or delete it.",

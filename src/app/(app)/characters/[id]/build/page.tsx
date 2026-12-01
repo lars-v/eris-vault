@@ -15,6 +15,17 @@ import { keepsEveryClass } from "@/lib/rules/elf";
 import { HIT_DIE_ADJUST } from "@/lib/rules/dice";
 import { bandFor, carriedUnits, unknownUnitItems } from "@/lib/rules/encumbrance";
 import { CATALOG, classAllows, EQUIPMENT_SOURCE, KIT_MAX_QUANTITY } from "@/lib/rules/equipment";
+import {
+  ROLLED_CHOICE_SHUT,
+  ROLLED_CHOICES_OPEN,
+  shieldProblem,
+  STARTING_CHOICES,
+  STARTING_ITEM_SOURCE,
+  startingArmor,
+  startingWeapons,
+  wieldersFor,
+  type StartingChoice,
+} from "@/lib/rules/starting-items";
 import { requireUser } from "@/lib/session";
 import {
   deleteDraft,
@@ -29,6 +40,7 @@ import {
 } from "../../actions";
 import { AbilityAssign, IdentityForm, SubmitButton } from "./forms";
 import { KitPicker, type KitRow } from "./kit";
+import { StartingItemPicker } from "./starting-item";
 
 export const metadata = { title: "Build a character" };
 
@@ -87,6 +99,23 @@ export default async function BuildPage({
   const band = bandFor(units);
   const darkSightDone = c.race !== "dwarf" || Boolean(c.darkSightRollId);
   const ready = scoresDone && identityDone && hpDone && darkSightDone && Boolean(c.goldRollId);
+  // The one starting magic item, or none (src/lib/rules/starting-items.ts).
+  const wielders = wieldersFor(c, c.classes.map((k) => k.class));
+  const startingChoice = (c.startingItem as StartingChoice | null) ?? null;
+  const startingItem = c.items.find((i) => i.id === c.startingItemInventoryId) ?? null;
+  const startingRoll = c.rolls.find((r) => r.id === c.startingItemRollId) ?? null;
+  // Magic items the pick didn't add can only have come from Jay.
+  const jayMagic = c.items.filter((i) => i.isMagic && i.id !== c.startingItemInventoryId);
+  const shut: Partial<Record<StartingChoice, string>> = {};
+  for (const choice of STARTING_CHOICES) {
+    if (wielders.length === 0 && choice.key !== "none") shut[choice.key] = "Choose a class first, so the item fits it.";
+  }
+  if (wielders.length) {
+    const shield = shieldProblem(wielders);
+    if (shield) shut.shield = shield;
+    if (!ROLLED_CHOICES_OPEN.scroll) shut.scroll = ROLLED_CHOICE_SHUT;
+    if (!ROLLED_CHOICES_OPEN["misc-magic"]) shut["misc-magic"] = ROLLED_CHOICE_SHUT;
+  }
   const hpRolls = c.classes.map((k) => ({ k, roll: c.rolls.find((r) => r.id === k.hpRollId) }));
   const darkSightRoll = c.rolls.find((r) => r.id === c.darkSightRollId);
   const goldRoll = c.rolls.find((r) => r.id === c.goldRollId);
@@ -291,9 +320,6 @@ export default async function BuildPage({
             other than elves use daggers only (Men &amp; Magic p. 6), plus a staff with Intelligence 15+ (WW p. 7). Clerics
             use non-edged weapons only (Jay&apos;s ruling). Jay judges anything the books leave open.
           </p>
-          <p className="text-sm text-muted">
-            Each new character also starts with one magic item (Jay&apos;s ruling). Jay adds it to the sheet.
-          </p>
           {cls ? (
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center gap-3">
@@ -347,6 +373,50 @@ export default async function BuildPage({
           </div>
         </Step>
 
+        <Step n={6} title="Magic item" done={startingChoice !== null} aside="Jay's ruling" guide="magic-item">
+          <p className="text-sm text-muted">
+            Each new character starts with one magic item (Jay&apos;s ruling, 30 Nov 2026). Pick it here, or take none, for
+            example for a minion. A +1 weapon or armor is one your class may use (WW p. 9, Men &amp; Magic p. 6). You can
+            change a pick that isn&apos;t rolled until Jay approves the character. A rolled pick is final.
+          </p>
+          {startingChoice === "none" ? (
+            <p className="text-[15px]">No magic item. You opted out.</p>
+          ) : startingChoice ? (
+            <div className="flex flex-wrap items-center gap-3">
+              {startingRoll && <DiceFaces faces={startingRoll.dice.flat()} />}
+              {startingItem ? (
+                <span className="text-[15px]">
+                  Your pick: <span className="font-semibold">{startingItem.name}</span>
+                  {startingItem.notes && <span className="text-sm text-muted"> · {startingItem.notes}</span>}
+                </span>
+              ) : (
+                <span className="text-sm text-amber">
+                  {STARTING_CHOICES.find((x) => x.key === startingChoice)?.label}: removed from the gear list.
+                  {startingRoll ? " Only Jay can add it back." : " Pick again to put one back."}
+                </span>
+              )}
+            </div>
+          ) : null}
+          {startingChoice === null && jayMagic.length > 0 && (
+            <p className="text-sm text-amber">
+              Jay already added {jayMagic.map((i) => i.name).join(", ")}. Check with Jay before you take another.
+            </p>
+          )}
+          {!startingRoll && (
+            <StartingItemPicker
+              key={`${startingChoice}|${startingItem?.catalogKey ?? ""}|${startingItem ? "" : "missing"}|${error ?? ""}`}
+              id={id}
+              current={startingChoice}
+              currentKey={startingItem?.catalogKey ?? null}
+              missing={startingChoice !== null && startingChoice !== "none" && !startingItem}
+              weapons={startingWeapons(wielders).map((i) => ({ key: i.key, name: i.name }))}
+              armor={startingArmor(wielders).map((i) => ({ key: i.key, name: i.name }))}
+              shut={shut}
+            />
+          )}
+          <p className="text-xs text-subtle">{STARTING_ITEM_SOURCE}; opting out is a table decision.</p>
+        </Step>
+
         <div data-guide="send" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-5">
           {c.status === "draft" ? (
             <form action={submitCharacter} className="flex flex-wrap items-center gap-3">
@@ -355,6 +425,9 @@ export default async function BuildPage({
                 Send to Jay for approval
               </SubmitButton>
               {!ready && <span className="text-sm text-subtle">Finish steps 1 to 4 first.</span>}
+              {ready && startingChoice === null && (
+                <span className="text-sm text-subtle">You can pick the magic item (step 6) after sending, until Jay approves.</span>
+              )}
             </form>
           ) : c.status === "submitted" ? (
             <span className="max-w-[560px] text-sm text-muted">

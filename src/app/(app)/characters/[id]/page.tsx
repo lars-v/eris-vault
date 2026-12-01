@@ -112,6 +112,8 @@ export default async function CharacterPage({
     location: i.location,
     isSpellFocus: i.isSpellFocus === true,
     warn: i.isMagic ? null : limitFor(i.catalogKey),
+    notes: i.notes,
+    starting: i.id === c.startingItemInventoryId,
   }));
   const gearCatalog: GearCatalogRow[] = CATALOG.map((i) => ({
     key: i.key,

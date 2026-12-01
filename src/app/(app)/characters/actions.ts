@@ -28,6 +28,7 @@ import { checkXpSplit, classRecordsFor, keepsEveryClass, switchProblem } from "@
 import { neutralClericBlocked } from "@/lib/rules/levelup";
 import { playStateOpen } from "@/lib/rules/overrides";
 import { catalogItem, checkKit, kindFor, randomKitKeys } from "@/lib/rules/equipment";
+import { changeProblem, planStartingItem, wieldersFor } from "@/lib/rules/starting-items";
 import { planDrain } from "@/lib/rules/drain";
 import { changedFromSheet, importFlags } from "@/lib/rules/import";
 import { draftFromFields, matchCatalog, readPdfFields, SHEET_MAX_BYTES, sniffSheetType } from "@/lib/sheets";
@@ -54,7 +55,7 @@ async function recordRoll(tx: Tx, viewer: CurrentUser, characterId: string, purp
   return row.id;
 }
 
-type WizardStep = "abilities" | "identity" | "hp" | "gold" | "reroll" | "kit" | "random-kit" | "remove-item" | "submit";
+type WizardStep = "abilities" | "identity" | "hp" | "gold" | "reroll" | "kit" | "random-kit" | "remove-item" | "magic-item" | "submit";
 
 /**
  * Locks the character row and checks the viewer may change its core stats.
@@ -447,6 +448,40 @@ async function removeItemImpl(formData: FormData) {
   refresh(id);
 }
 
+/**
+ * The player's one starting magic item (src/lib/rules/starting-items.ts; Jay's
+ * rulings starting-magic-items and starting-magic-item-list), or none (table
+ * decision starting-magic-item-opt-out). A pick that isn't rolled may be
+ * changed while the character is in the wizard: the item it added comes off
+ * the gear list and the new one goes on. A rolled pick is final.
+ */
+async function pickStartingItemImpl(formData: FormData) {
+  const viewer = await requireUser();
+  const id = str(formData, "id");
+  const choice = str(formData, "choice");
+  const key = str(formData, "key");
+  await db.transaction(async (tx) => {
+    const c = await lockEditable(tx, viewer, id, "magic-item");
+    const problem = changeProblem({ choice: c.startingItem, rollId: c.startingItemRollId });
+    if (problem) throw new Error(problem);
+    const classes = await tx.select({ cls: characterClasses.class }).from(characterClasses).where(eq(characterClasses.characterId, id));
+    const item = planStartingItem(choice, key, wieldersFor(c, classes.map((k) => k.cls)));
+    if (typeof item === "string") throw new Error(item);
+    if (c.startingItemInventoryId) {
+      await tx.delete(inventory).where(and(eq(inventory.id, c.startingItemInventoryId), eq(inventory.characterId, id)));
+    }
+    // No item when the player opts out (table decision starting-magic-item-opt-out).
+    const [row] = item
+      ? await tx.insert(inventory).values({ characterId: id, ...item, location: "carried" }).returning({ id: inventory.id })
+      : [null];
+    await tx
+      .update(characters)
+      .set({ startingItem: choice, startingItemRollId: null, startingItemInventoryId: row?.id ?? null, updatedAt: new Date() })
+      .where(eq(characters.id, id));
+  });
+  refresh(id);
+}
+
 async function submitCharacterImpl(formData: FormData) {
   const viewer = await requireUser();
   const id = str(formData, "id");
@@ -540,6 +575,10 @@ export async function randomKit(formData: FormData) {
 
 export async function removeItem(formData: FormData) {
   return guard(formData, removeItemImpl);
+}
+
+export async function pickStartingItem(formData: FormData) {
+  return guard(formData, pickStartingItemImpl);
 }
 
 export async function submitCharacter(formData: FormData) {

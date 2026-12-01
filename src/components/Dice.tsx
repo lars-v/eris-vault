@@ -21,5 +21,6 @@ export const PURPOSE_LABEL: Record<string, string> = {
   gold: "Starting gold",
   "level-hp": "Hit points, new level",
   "dark-sight": "Sight in the dark",
+  "magic-item": "Starting magic item",
   play: "Play",
 };
