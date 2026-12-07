@@ -10,14 +10,16 @@ import { SubmitButton } from "./build/forms";
 
 const idle: StatResult = { error: null, at: 0 };
 const fmt = (n: number) => n.toLocaleString("en-US");
+const inputCls = "min-h-11 w-32 rounded-xl border border-line-2 bg-ink px-3 font-mono text-[15px] text-parchment";
 
 /**
- * One class's XP on the sheet. Whoever may change it (can.editXp) types the
- * XP earned and adds it to the total, or switches to typing a new total;
- * everyone else sees the number. The line under the box names the new total
- * and the level it reaches. No single award gains more than one level (Jay's
- * ruling one-level-per-adventure, after M&M p. 18): the box says so and the
- * server refuses it. Mount with key={xp} so a saved total resets the box.
+ * One class's XP on the sheet. Whoever may change it (can.editXp) either types
+ * a new total and saves it, or types the XP earned and adds it to the total;
+ * everyone else sees the number. Typing in one box resets the other, so one
+ * change is sent at a time. The line under the boxes names the new total and
+ * the level it reaches. No single award gains more than one level (Jay's
+ * ruling one-level-per-adventure, after M&M p. 18): the line says so and the
+ * server refuses it. Mount with key={xp} so a saved total resets the boxes.
  */
 export function XpField({
   characterId,
@@ -35,66 +37,100 @@ export function XpField({
   canEdit: boolean;
 }) {
   const [state, action] = useActionState(setXp, idle);
-  const [mode, setMode] = useState<XpChange["mode"]>("add");
-  const [value, setValue] = useState("");
+  const [total, setTotal] = useState(String(xp));
+  const [earned, setEarned] = useState("");
   const now = cappedLevelFor(race, cls, xp);
   const next = now.nextXp !== null ? `${now.nextTitle} at ${fmt(now.nextXp)}` : noNextLevelText(race, cls);
-  const total = (
-    <>
-      <span className="font-mono text-base text-parchment">{fmt(xp)}</span> XP
-      <span className="text-subtle"> · {next}</span>
-    </>
-  );
 
-  if (!canEdit) return <p className="text-sm">{total}</p>;
+  if (!canEdit) {
+    return (
+      <p className="text-sm">
+        <span className="font-mono text-base text-parchment">{fmt(xp)}</span> XP
+        <span className="text-subtle"> · {next}</span>
+      </p>
+    );
+  }
 
-  const typed = value.trim() === "" ? null : applyXpChange(xp, { mode, amount: Number(value) });
+  // The box being typed in decides the change: XP earned, else a new total.
+  const typed =
+    earned.trim() !== ""
+      ? applyXpChange(xp, { mode: "add", amount: Number(earned) })
+      : total.trim() !== ""
+        ? applyXpChange(xp, { mode: "set", amount: Number(total) })
+        : null;
   const newXp = typeof typed === "number" ? typed : null;
   const changed = newXp !== null && newXp !== xp;
   const gain = changed ? levelsGained(race, cls, xp, newXp - xp) : null;
   const tooBig = changed ? awardTooBig(race, cls, xp, newXp) : null;
-  const adding = mode === "add";
+  const ready = changed && !tooBig;
+  const adding = earned.trim() !== "";
 
-  function switchTo(m: XpChange["mode"]) {
-    setMode(m);
-    setValue(m === "set" ? String(xp) : "");
-  }
-
-  return (
-    <form action={action} className="flex flex-col gap-1.5">
+  const hidden = (mode: XpChange["mode"]) => (
+    <>
       <input type="hidden" name="id" value={characterId} />
       <input type="hidden" name="classId" value={classId} />
       <input type="hidden" name="mode" value={mode} />
-      <p className="text-sm">{total}</p>
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-2 text-sm text-muted">
-          {adding ? "XP earned" : "New total"}
-          <input
-            name="amount"
-            type="number"
-            inputMode="numeric"
-            min={adding ? 1 : 0}
-            max={adding ? XP_LIMIT - xp : XP_LIMIT}
-            step={1}
-            required
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            onFocus={(e) => e.currentTarget.select()}
-            className="min-h-11 w-36 rounded-xl border border-line-2 bg-ink px-3 font-mono text-[15px] text-parchment"
-          />
-        </label>
-        {changed && !tooBig && (
-          <SubmitButton tone="amber" pendingText={adding ? "Adding…" : "Saving…"}>
-            {adding ? "Add" : "Save"}
-          </SubmitButton>
-        )}
-        <button
-          type="button"
-          onClick={() => switchTo(adding ? "set" : "add")}
-          className="text-sm text-muted underline-offset-4 hover:text-parchment hover:underline"
-        >
-          {adding ? "Set the total instead" : "Add XP instead"}
-        </button>
+    </>
+  );
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <form action={action} className="flex items-center gap-2">
+          {hidden("set")}
+          <label className="flex items-center gap-2 text-sm text-muted">
+            Total XP
+            <input
+              name="amount"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={XP_LIMIT}
+              step={1}
+              required
+              value={total}
+              onChange={(e) => {
+                setTotal(e.target.value);
+                setEarned("");
+              }}
+              onFocus={(e) => e.currentTarget.select()}
+              className={inputCls}
+            />
+          </label>
+          {ready && !adding && (
+            <SubmitButton tone="amber" pendingText="Saving…">
+              Save
+            </SubmitButton>
+          )}
+        </form>
+        <form action={action} className="flex items-center gap-2">
+          {hidden("add")}
+          <label className="flex items-center gap-2 text-sm text-muted">
+            XP earned
+            <input
+              name="amount"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={XP_LIMIT - xp}
+              step={1}
+              required
+              placeholder="+"
+              value={earned}
+              onChange={(e) => {
+                setEarned(e.target.value);
+                setTotal(String(xp));
+              }}
+              onFocus={(e) => e.currentTarget.select()}
+              className={inputCls}
+            />
+          </label>
+          {ready && adding && (
+            <SubmitButton tone="amber" pendingText="Adding…">
+              Add
+            </SubmitButton>
+          )}
+        </form>
       </div>
       {typeof typed === "string" ? (
         <p aria-live="polite" className="text-sm text-amber">
@@ -104,24 +140,24 @@ export function XpField({
         <p aria-live="polite" className="text-sm text-amber">
           {tooBig}
         </p>
+      ) : changed ? (
+        <p aria-live="polite" className="text-sm text-muted">
+          New total {fmt(newXp)} XP.
+          {gain && gain.to !== gain.from && (
+            <span className="text-lime">
+              {" "}
+              {gain.to > gain.from ? "Reaches" : "Drops to"} {ordinal(gain.to)} level.
+            </span>
+          )}
+        </p>
       ) : (
-        changed && (
-          <p aria-live="polite" className="text-sm text-muted">
-            New total {fmt(newXp)} XP.
-            {gain && gain.to !== gain.from && (
-              <span className="text-lime">
-                {" "}
-                {gain.to > gain.from ? "Reaches" : "Drops to"} {ordinal(gain.to)} level.
-              </span>
-            )}
-          </p>
-        )
+        <p className="text-sm text-subtle">{next}</p>
       )}
       {state.error && (
         <p role="alert" className="rounded-lg border border-ember-edge bg-ember-wash px-3 py-2 text-sm text-ember">
           {state.error}
         </p>
       )}
-    </form>
+    </div>
   );
 }

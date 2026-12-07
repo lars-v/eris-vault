@@ -46,48 +46,59 @@ if (process.env.NO_HMR) {
 }
 await ctx.addCookies([{ name: "authjs.session-token", value: "tok-pat", url: BASE }]);
 const page = await ctx.newPage();
-// The XP form: the gear panel has an Add button too.
-const xpForm = page.locator("form", { has: page.locator('input[name="classId"]') }).filter({ has: page.locator('input[name="amount"]') });
+// The two XP forms, one per box: the gear panel has an Add button too.
+const xpForms = page.locator("form", { has: page.locator('input[name="classId"]') }).filter({ has: page.locator('input[name="amount"]') });
+// XpField's outer block: the row of forms and the line under it.
+const xpPanel = xpForms.first().locator("xpath=../..");
+const earnedEmpty = () => page.waitForFunction(() => document.querySelector('form:has(input[name="mode"][value="add"]) input[name="amount"]')?.value === "");
 const shot = async (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
 
 const start = k.xp;
 try {
   await page.goto(`${BASE}/characters/${k.id}`);
-  const box = page.getByLabel("XP earned");
-  await box.waitFor();
-  assert.equal(await box.inputValue(), "", "The box opens empty, for the XP earned");
+  const earned = page.getByLabel("XP earned");
+  const total = page.getByLabel("Total XP");
+  await earned.waitFor();
+  assert.equal(await earned.inputValue(), "", "The earned box opens empty");
+  assert.equal(await total.inputValue(), String(start), "The total box holds the total");
+  assert.equal(await xpPanel.getByRole("button", { name: /^(Add|Save)$/ }).count(), 0, "No button until something is typed");
 
-  // Adding: the line under the box names the new total, and Add saves it.
-  await box.fill("350");
-  await page.getByText(`New total ${fmt(start + 350)} XP.`).waitFor();
+  // Adding: the line under the boxes names the new total, and Add saves it.
+  await earned.fill("350");
+  await xpPanel.getByText(`New total ${fmt(start + 350)} XP.`).waitFor();
+  assert.equal(await xpPanel.getByRole("button", { name: "Save", exact: true }).count(), 0, "Only Add while adding");
   await shot("xp-add-typed");
-  await xpForm.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByText(`${fmt(start + 350)} XP`, { exact: false }).first().waitFor();
-  await page.waitForFunction(() => document.querySelector('form:has(input[name="classId"]) input[name="amount"]')?.value === "");
+  await xpPanel.getByRole("button", { name: "Add", exact: true }).click();
+  await page.waitForFunction((v) => document.querySelector('form:has(input[name="mode"][value="set"]) input[name="amount"]')?.value === v, String(start + 350));
+  await earnedEmpty();
   assert.equal(await xpNow(), start + 350, "350 XP added");
   assert.deepEqual(await lastAudit(), { class: "cleric", xp: start + 350, added: 350 }, "The add is audited with the amount");
 
   // A second add counts from the new total.
   await page.getByLabel("XP earned").fill("50");
-  await xpForm.getByRole("button", { name: "Add", exact: true }).click();
-  await page.waitForFunction(() => document.querySelector('form:has(input[name="classId"]) input[name="amount"]')?.value === "");
+  await xpPanel.getByRole("button", { name: "Add", exact: true }).click();
+  await page.waitForFunction((v) => document.querySelector('form:has(input[name="mode"][value="set"]) input[name="amount"]')?.value === v, String(start + 400));
   assert.equal(await xpNow(), start + 400, "Adds stack");
 
   // An award that gains two levels is refused before it is sent (one-level-per-adventure).
   await page.getByLabel("XP earned").fill("5000000");
-  await page.getByText("No single award gains more than one level").waitFor();
-  assert.equal(await xpForm.getByRole("button", { name: "Add", exact: true }).count(), 0, "No Add button for a two-level award");
+  await xpPanel.getByText("No single award gains more than one level").waitFor();
+  assert.equal(await xpPanel.getByRole("button", { name: "Add", exact: true }).count(), 0, "No Add button for a two-level award");
   await shot("xp-add-too-big");
 
-  // Setting the total still works, from the link.
-  await xpForm.getByRole("button", { name: "Set the total instead" }).click();
-  const total = page.getByLabel("New total");
-  assert.equal(await total.inputValue(), String(start + 400), "The box holds the total");
-  await total.fill(String(start));
-  await xpForm.getByRole("button", { name: "Save", exact: true }).click();
-  await page.getByLabel("XP earned").waitFor();
+  // Typing a total clears the earned box, and Save sets it.
+  await page.getByLabel("Total XP").fill(String(start));
+  assert.equal(await page.getByLabel("XP earned").inputValue(), "", "Typing a total clears the earned box");
+  assert.equal(await xpPanel.getByRole("button", { name: "Add", exact: true }).count(), 0, "Only Save while setting");
+  await xpPanel.getByRole("button", { name: "Save", exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector('form:has(input[name="mode"][value="set"]) button[type="submit"]'));
   assert.equal(await xpNow(), start, "Total set back");
   assert.deepEqual(await lastAudit(), { class: "cleric", xp: start }, "A set total is audited without an amount added");
+
+  // Typing XP earned puts the total box back.
+  await page.getByLabel("Total XP").fill("1");
+  await page.getByLabel("XP earned").fill("10");
+  assert.equal(await page.getByLabel("Total XP").inputValue(), String(start), "Typing XP earned resets the total box");
   await shot("xp-add-done");
   console.log("xp-add: all checks passed");
 } finally {
