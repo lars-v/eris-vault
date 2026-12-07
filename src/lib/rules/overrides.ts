@@ -48,7 +48,31 @@ export function overrideOpen(status: CharacterStatus): boolean {
 
 const isWhole = (n: number) => Number.isInteger(n);
 
-/* ---------- Tier 1: hit points and coins ---------- */
+/* ---------- Tier 1: hit points, coins and XP ---------- */
+
+export type XpChange = { mode: "add" | "set"; amount: number };
+
+/**
+ * Works out a class's new XP total: the amount earned added to it, or a new
+ * total typed in. Adding only goes up; a lower total is set. The caller still
+ * checks Jay's ruling one-level-per-adventure (awardTooBig) and the floor of
+ * the levels already rolled (xpBelowRolledLevel). WW p. 11: earned XP gets no
+ * bonus or penalty for high or low scores, so the amount is added as typed.
+ */
+export function applyXpChange(xp: number, change: XpChange): number | string {
+  const { mode, amount } = change;
+  if (!isWhole(amount)) return "Enter a whole number of XP.";
+  let next: number;
+  if (mode === "add") {
+    if (amount < 1) return "Enter the XP earned, 1 or more.";
+    next = xp + amount;
+  } else if (mode === "set") {
+    if (amount < 0) return "XP can't go below 0.";
+    next = amount;
+  } else return "Choose add or set.";
+  if (next > XP_LIMIT) return `XP can't go above ${XP_LIMIT.toLocaleString("en-US")}.`;
+  return next;
+}
 
 export type HpChange = { mode: "damage" | "heal" | "set"; amount: number };
 

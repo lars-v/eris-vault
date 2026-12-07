@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { can, type Viewer } from "@/lib/roles";
 import {
   applyHpChange,
+  applyXpChange,
   checkCoins,
   mergeManual,
   overrideOpen,
@@ -65,6 +66,29 @@ describe("hit point changes", () => {
     expect(applyHpChange(hp, { mode: "damage", amount: NaN }, false)).toMatch(/whole number/);
     expect(applyHpChange(hp, { mode: "set", amount: -100 }, true)).toMatch(/below -99/);
     expect(applyHpChange(hp, { mode: "nope" as "set", amount: 1 }, true)).toMatch(/damage, heal or set/);
+  });
+});
+
+describe("XP changes", () => {
+  it("adds the XP earned to the total", () => {
+    expect(applyXpChange(1500, { mode: "add", amount: 350 })).toBe(1850);
+    expect(applyXpChange(0, { mode: "add", amount: 1 })).toBe(1);
+  });
+  it("sets a new total, lower too", () => {
+    expect(applyXpChange(1500, { mode: "set", amount: 2000 })).toBe(2000);
+    expect(applyXpChange(1500, { mode: "set", amount: 0 })).toBe(0);
+  });
+  it("adding only goes up", () => {
+    expect(applyXpChange(1500, { mode: "add", amount: 0 })).toMatch(/1 or more/);
+    expect(applyXpChange(1500, { mode: "add", amount: -100 })).toMatch(/1 or more/);
+  });
+  it("refuses fractions, negatives and the input limit", () => {
+    expect(applyXpChange(1500, { mode: "add", amount: 2.5 })).toMatch(/whole number/);
+    expect(applyXpChange(1500, { mode: "add", amount: NaN })).toMatch(/whole number/);
+    expect(applyXpChange(1500, { mode: "set", amount: -1 })).toMatch(/below 0/);
+    expect(applyXpChange(9_999_000, { mode: "add", amount: 1001 })).toMatch(/above 10,000,000/);
+    expect(applyXpChange(9_999_000, { mode: "add", amount: 1000 })).toBe(10_000_000);
+    expect(applyXpChange(1500, { mode: "nope" as "set", amount: 1 })).toMatch(/add or set/);
   });
 });
 

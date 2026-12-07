@@ -13,17 +13,18 @@ import { CLASS_NAMES, levelRow, xpBelowRolledLevel } from "@/lib/rules/advanceme
 import { awardTooBig } from "@/lib/rules/levelup";
 import {
   applyHpChange,
+  applyXpChange,
   checkCoins,
   mergeManual,
   overrideOpen,
   planOverride,
   playStateOpen,
   REASON_MAX,
-  XP_LIMIT,
   type HpChange,
   type HpDieRecord,
   type OverrideClass,
   type OverrideInput,
+  type XpChange,
 } from "@/lib/rules/overrides";
 import { checkTempChange, isAbility } from "@/lib/rules/temporary";
 import { requireUser, type CurrentUser } from "@/lib/session";
@@ -360,18 +361,22 @@ async function overrideStatsImpl(formData: FormData) {
 /* ---------- XP ---------- */
 
 /**
- * Sets one class's XP to a new total, typed straight into the sheet. The
- * player on an approved character, Jay and admins on submitted ones too
- * (can.editXp). Every change is audited, the player's too, so Jay sees it.
+ * Changes one class's XP on the sheet: the XP earned added to the total
+ * (mode "add"), or a new total typed in (mode "set"). The player on an
+ * approved character, Jay and admins on submitted ones too (can.editXp).
+ * The new total is worked out under the character's lock, so two adds at once
+ * both count. Every change is audited, the player's too, so Jay sees it.
  * WW p. 11: no bonus or penalty to earned XP for high or low scores.
  */
 async function setXpImpl(formData: FormData) {
   const viewer = await requireUser();
   const id = str(formData, "id");
   const classId = str(formData, "classId");
-  const xp = num(formData, "xp");
+  const xpChange: XpChange = { mode: str(formData, "mode") as XpChange["mode"], amount: num(formData, "amount") };
   if (!UUID.test(classId)) throw new Error("Unknown class");
-  if (!Number.isInteger(xp) || xp < 0 || xp > XP_LIMIT) throw new Error(`XP must be a whole number from 0 to ${XP_LIMIT.toLocaleString("en-US")}.`);
+  // Check the input before taking the lock; the total is worked out under it.
+  const checked = applyXpChange(0, xpChange);
+  if (typeof checked === "string") throw new Error(checked);
   const change = await db.transaction(async (tx) => {
     const c = await lockCharacter(tx, id);
     if (!can.editXp(viewer, c)) {
@@ -383,6 +388,8 @@ async function setXpImpl(formData: FormData) {
       .from(characterClasses)
       .where(and(eq(characterClasses.id, classId), eq(characterClasses.characterId, id)));
     if (!k) throw new Error("Unknown class");
+    const xp = applyXpChange(k.xp, xpChange);
+    if (typeof xp === "string") throw new Error(xp);
     if (xp === k.xp) return null;
     // No single award gains more than one level (Jay's ruling one-level-per-adventure).
     // Jay fixes a mistake with Set stats by hand, which needs a reason.
@@ -408,7 +415,12 @@ async function setXpImpl(formData: FormData) {
     await tx.update(characters).set({ updatedAt: new Date() }).where(eq(characters.id, id));
     await writeAudit(
       viewer,
-      { action: "character.xp_set", characterId: id, before: { class: k.class, xp: k.xp }, after: { class: k.class, xp } },
+      {
+        action: "character.xp_set",
+        characterId: id,
+        before: { class: k.class, xp: k.xp },
+        after: { class: k.class, xp, ...(xpChange.mode === "add" ? { added: xpChange.amount } : {}) },
+      },
       tx,
     );
     return true;
