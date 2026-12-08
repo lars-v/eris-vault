@@ -297,6 +297,26 @@ export function checkAddCatalog(key: string, quantity: number): { item: CatalogI
 }
 
 /**
+ * Adding several price-list items at once (the sheet's price-list dialog).
+ * Each key must be on the list (WW p. 17) and taken 1 to ITEM_MAX_QUANTITY
+ * times, as checkAddCatalog checks one. Returns the first problem as a
+ * message, or the picks in price-list order.
+ */
+export function checkAddCatalogMany(picks: Map<string, number>): { item: CatalogItem; quantity: number }[] | string {
+  if (picks.size === 0) return "Tick at least one item.";
+  for (const key of picks.keys()) if (!catalogItem(key)) return "Choose items from the price list.";
+  const out: { item: CatalogItem; quantity: number }[] = [];
+  for (const item of CATALOG) {
+    const quantity = picks.get(item.key);
+    if (quantity === undefined) continue;
+    const checked = checkAddCatalog(item.key, quantity);
+    if (typeof checked === "string") return `${item.name}: ${checked}`;
+    out.push(checked);
+  }
+  return out;
+}
+
+/**
  * An item that isn't on the price list (loot, a magic item, something Jay
  * hands out). `units` is null when the weight isn't known: it stays unknown
  * and the encumbrance total says it's a floor. Only Jay marks an item magic,

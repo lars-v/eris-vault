@@ -1,25 +1,12 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { bandFor } from "@/lib/rules/encumbrance";
 import { setKit } from "../../actions";
+import { PickedFields, pickedTotals, PriceListRows, PriceSearch, type PriceRow } from "../../PriceList";
 import { SubmitButton } from "./forms";
 
-export type KitRow = {
-  key: string;
-  name: string;
-  category: "weapon" | "armor" | "gear";
-  cost: string;
-  costGp: number | null;
-  enc: number;
-  why: string | null; // set when the class can't use it (classAllows); it may still be carried
-};
-
-const SECTIONS = [
-  { category: "weapon", title: "Weapons" },
-  { category: "armor", title: "Armor" },
-  { category: "gear", title: "Dungeon gear" },
-] as const;
+export type KitRow = PriceRow;
 
 /**
  * The gear dialog: tick everything on the price list in one go, then save.
@@ -49,19 +36,9 @@ export function KitPicker({
     dialog.current?.showModal();
   };
 
-  const picked = rows.filter((r) => (qty[r.key] ?? 0) > 0);
-  const units = otherUnits + picked.reduce((s, r) => s + r.enc * qty[r.key], 0);
+  const { picked, units: kitUnits, gp, gpOpen } = pickedTotals(rows, qty);
+  const units = otherUnits + kitUnits;
   const band = bandFor(units);
-  const gp = picked.reduce((s, r) => s + (r.costGp ?? 0) * qty[r.key], 0);
-  const gpOpen = picked.some((r) => r.costGp === null);
-  const shown = useMemo(() => {
-    const f = filter.trim().toLowerCase();
-    return f ? rows.filter((r) => r.name.toLowerCase().includes(f)) : rows;
-  }, [rows, filter]);
-
-  const toggle = (key: string, on: boolean) => setQty((q) => ({ ...q, [key]: on ? Math.max(1, q[key] ?? 0) : 0 }));
-  const setCount = (key: string, n: number) =>
-    setQty((q) => ({ ...q, [key]: Number.isFinite(n) ? Math.max(0, Math.min(max, Math.floor(n))) : 0 }));
 
   return (
     <>
@@ -79,9 +56,7 @@ export function KitPicker({
       >
         <form action={setKit} onSubmit={() => dialog.current?.close()} className="flex h-full flex-col">
           <input type="hidden" name="id" value={id} />
-          {picked.map((r) => (
-            <input key={r.key} type="hidden" name={`qty:${r.key}`} value={qty[r.key]} />
-          ))}
+          <PickedFields picked={picked} qty={qty} />
 
           <div className="flex flex-col gap-3 border-b border-line px-5 pb-4 pt-5">
             <div className="flex items-baseline justify-between gap-3">
@@ -93,65 +68,11 @@ export function KitPicker({
             <p className="text-sm text-muted">
               Tick everything you want and set how many. Saving replaces your kit. Weight is in units (p. 18).
             </p>
-            <input
-              type="search"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              placeholder="Find an item"
-              aria-label="Find an item"
-              className="min-h-11 rounded-xl border border-line-2 bg-ink px-3 text-[15px] text-parchment"
-            />
+            <PriceSearch value={filter} onChange={setFilter} />
           </div>
 
-          <div className="flex-1 overflow-y-auto px-5 py-3">
-            {SECTIONS.map(({ category, title }) => {
-              const list = shown.filter((r) => r.category === category);
-              if (list.length === 0) return null;
-              return (
-                <fieldset key={category} className="mb-4">
-                  <legend className="sticky top-0 z-10 w-full bg-surface py-2 text-[13px] font-semibold uppercase tracking-[0.14em] text-subtle">
-                    {title}
-                  </legend>
-                  <ul className="flex flex-col divide-y divide-rule">
-                    {list.map((r) => {
-                      const n = qty[r.key] ?? 0;
-                      return (
-                        <li key={r.key} className="flex items-center gap-3 py-1.5">
-                          <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-3">
-                            <input
-                              type="checkbox"
-                              checked={n > 0}
-                              onChange={(e) => toggle(r.key, e.target.checked)}
-                              className="size-5 flex-none accent-lime"
-                            />
-                            <span className="flex flex-col">
-                              <span className="text-[15px]">{r.name}</span>
-                              <span className="text-xs text-subtle">
-                                {r.cost} · {r.enc === 0 ? "no weight" : `${r.enc} unit${r.enc === 1 ? "" : "s"}`}
-                                {r.why && <span className="text-amber"> · Can carry, can&apos;t use. {r.why}</span>}
-                              </span>
-                            </span>
-                          </label>
-                          {n > 0 && (
-                            <input
-                              type="number"
-                              inputMode="numeric"
-                              min={1}
-                              max={max}
-                              value={n}
-                              onChange={(e) => setCount(r.key, Number(e.target.value))}
-                              aria-label={`How many ${r.name}`}
-                              className="min-h-11 w-16 rounded-xl border border-line-2 bg-ink px-2 text-center font-mono text-[15px]"
-                            />
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </fieldset>
-              );
-            })}
-            {shown.length === 0 && <p className="py-6 text-sm text-subtle">Nothing on the price list matches.</p>}
+          <div className="flex-1 overflow-y-auto px-5 pb-3">
+            <PriceListRows rows={rows} filter={filter} qty={qty} max={max} onQty={(key, n) => setQty((q) => ({ ...q, [key]: n }))} />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface-2 px-5 py-4">

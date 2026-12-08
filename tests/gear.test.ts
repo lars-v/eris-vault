@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { can, type Viewer } from "@/lib/roles";
-import { checkAddCatalog, checkCustomItem, checkQuantity, ITEM_MAX_QUANTITY, kindFor } from "@/lib/rules/equipment";
+import { gearGroups } from "@/lib/gear-groups";
+import { checkAddCatalog, checkAddCatalogMany, checkCustomItem, checkQuantity, ITEM_MAX_QUANTITY, kindFor } from "@/lib/rules/equipment";
 
 const player: Viewer = { userId: "p1", role: "player", status: "active", railwayAdmin: false };
 const other: Viewer = { userId: "p2", role: "player", status: "active", railwayAdmin: false };
@@ -53,6 +54,24 @@ describe("adding from the price list (WW p. 17)", () => {
   });
 });
 
+describe("adding several price-list items at once", () => {
+  it("returns the picks in price-list order with their items", () => {
+    const r = checkAddCatalogMany(new Map([["torches", 2], ["dagger", 1]]));
+    expect(Array.isArray(r)).toBe(true);
+    if (Array.isArray(r)) expect(r.map((p) => [p.item.key, p.quantity])).toEqual([["dagger", 1], ["torches", 2]]);
+  });
+  it("needs at least one item", () => {
+    expect(checkAddCatalogMany(new Map())).toBe("Tick at least one item.");
+  });
+  it("refuses the whole lot if one key isn't on the price list", () => {
+    expect(checkAddCatalogMany(new Map([["dagger", 1], ["laser-sword", 1]]))).toBe("Choose items from the price list.");
+  });
+  it("names the item whose quantity is wrong", () => {
+    expect(checkAddCatalogMany(new Map([["dagger", 1], ["torches", 0]]))).toMatch(/^Torches \(half dozen\): Quantity/);
+    expect(checkAddCatalogMany(new Map([["dagger", ITEM_MAX_QUANTITY + 1]]))).toMatch(/^Dagger: Quantity/);
+  });
+});
+
 describe("adding an item that isn't on the price list", () => {
   it("tidies the name and keeps an unknown weight unknown", () => {
     expect(checkCustomItem({ name: "  Jade   idol ", quantity: 1, units: null, isMagic: false }, false)).toEqual({
@@ -85,5 +104,52 @@ describe("changing a quantity", () => {
     expect(kindFor("weapon")).toBe("Weapon");
     expect(kindFor("armor")).toBe("Armor");
     expect(kindFor("gear")).toBe("Gear");
+  });
+});
+
+describe("grouping the gear list", () => {
+  const item = (name: string, kind: string, over: Partial<{ quantity: number; encUnits: number | null; isMagic: boolean; location: string; weapon: object | null }> = {}) => ({
+    name,
+    kind,
+    quantity: 1,
+    encUnits: 1 as number | null,
+    isMagic: false,
+    location: "carried",
+    weapon: null as object | null,
+    ...over,
+  });
+
+  it("sorts items into weapons, armor and gear, keeping their order, with each group's carried units (WW p. 18)", () => {
+    const groups = gearGroups([
+      item("Backpack", "Gear"),
+      item("Dagger", "Weapon"),
+      item("Plate Mail", "Armor", { encUnits: 8 }),
+      item("Torches", "Gear", { quantity: 3 }),
+    ]);
+    expect(groups.map((g) => [g.title, g.items.map((i) => i.name), g.units, g.floor])).toEqual([
+      ["Weapons", ["Dagger"], 1, false],
+      ["Armor", ["Plate Mail"], 8, false],
+      ["Gear", ["Backpack", "Torches"], 4, false],
+    ]);
+  });
+  it("leaves out empty groups", () => {
+    expect(gearGroups([item("Rope", "Gear")]).map((g) => g.key)).toEqual(["gear"]);
+    expect(gearGroups([])).toEqual([]);
+  });
+  it("puts a weapon the weapon table knows under weapons, even when it was added as other gear", () => {
+    const groups = gearGroups([item("Sword +1", "Gear", { weapon: {}, isMagic: true })]);
+    expect(groups.map((g) => g.key)).toEqual(["weapons"]);
+  });
+  it("counts magic gear 0 (campaign ruling) and marks a group with an unknown weight as a floor", () => {
+    const [g] = gearGroups([item("Idol", "Gear", { encUnits: null }), item("Bag of holding", "Gear", { encUnits: 5, isMagic: true }), item("Rope", "Gear")]);
+    expect(g.units).toBe(1);
+    expect(g.floor).toBe(true);
+  });
+  it("lists stashed items and items on the mount apart, since only carried gear counts", () => {
+    const groups = gearGroups([item("Tent", "Gear", { location: "mount" }), item("Rope", "Gear"), item("Chest", "Gear", { location: "stashed" })]);
+    expect(groups.map((g) => [g.key, g.items.map((i) => i.name), g.units])).toEqual([
+      ["gear", ["Rope"], 1],
+      ["elsewhere", ["Tent", "Chest"], 0],
+    ]);
   });
 });

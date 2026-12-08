@@ -13,7 +13,8 @@ import { weaponTable } from "@/lib/rules/weapons";
 import { can } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
 import { CombatPanel } from "./CombatPanel";
-import { GearPanel, type GearCatalogRow, type GearItem } from "./GearPanel";
+import type { PriceRow } from "../PriceList";
+import { GearPanel, type GearItem } from "./GearPanel";
 import { GmToolsPanel } from "./GmToolsPanel";
 import { LevelPanel } from "./LevelPanel";
 import { hasMinionPanel, MINION_RULINGS, MinionsPanel } from "./MinionsPanel";
@@ -115,6 +116,7 @@ export default async function CharacterPage({
   const gearItems: GearItem[] = c.items.map((i) => ({
     id: i.id,
     name: i.name,
+    kind: i.kind,
     quantity: i.quantity,
     encUnits: i.encUnits,
     isMagic: i.isMagic,
@@ -125,11 +127,12 @@ export default async function CharacterPage({
     starting: i.id === c.startingItemInventoryId,
     weapon: weapons.weapons.find((w) => w.itemId === i.id) ?? null,
   }));
-  const gearCatalog: GearCatalogRow[] = CATALOG.map((i) => ({
+  const gearCatalog: PriceRow[] = CATALOG.map((i) => ({
     key: i.key,
     name: i.name,
     category: i.category,
     cost: i.cost,
+    costGp: i.costGp,
     enc: i.enc,
     why: limitFor(i.key),
   }));

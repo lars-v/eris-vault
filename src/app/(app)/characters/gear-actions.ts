@@ -7,13 +7,13 @@ import { db } from "@/db";
 import { characters, inventory, storedSpellEvents } from "@/db/schema";
 import { writeAudit } from "@/lib/audit";
 import { can } from "@/lib/roles";
-import { checkAddCatalog, checkCustomItem, checkQuantity, ITEM_MAX_QUANTITY, kindFor } from "@/lib/rules/equipment";
+import { checkAddCatalogMany, checkCustomItem, checkQuantity, ITEM_MAX_QUANTITY, kindFor } from "@/lib/rules/equipment";
 import { lostWithItem, LOST_WITH_ITEM_NOTE, slotStates } from "@/lib/rules/staff";
 import { requireUser, type CurrentUser } from "@/lib/session";
 
 /**
- * Editing gear on the character sheet: add from the price list (WW p. 17),
- * add other items, change a quantity, remove. The owner can edit their own
+ * Editing gear on the character sheet: add items ticked on the price list
+ * (WW p. 17), add other items, change a quantity, remove. The owner can edit their own
  * characters; Jay and admins can edit any (can.editGear). Coins don't change.
  */
 
@@ -87,47 +87,63 @@ function wholeNumber(fd: FormData, key: string): number {
   return raw === "" ? NaN : Number(raw);
 }
 
-/** Adds an item from the price list. If the same plain item is already carried, its quantity goes up instead. */
-async function addCatalogItemImpl(formData: FormData) {
+/** The `qty:<key>` fields of the price-list dialog, as a key to quantity map. */
+function picksFrom(fd: FormData): Map<string, number> {
+  const picks = new Map<string, number>();
+  for (const [name, value] of fd) {
+    if (name.startsWith("qty:")) picks.set(name.slice(4), Number(value));
+  }
+  return picks;
+}
+
+/**
+ * Adds the items ticked on the price list (WW p. 17), all or none. An item
+ * already carried as a plain stack goes up in quantity instead of making a
+ * second row.
+ */
+async function addCatalogItemsImpl(formData: FormData) {
   const viewer = await requireUser();
   const id = str(formData, "id");
-  const result = await db.transaction(async (tx) => {
+  const changes = await db.transaction(async (tx) => {
     await lockForGear(tx, viewer, id);
-    const checked = checkAddCatalog(str(formData, "key"), wholeNumber(formData, "quantity"));
+    const checked = checkAddCatalogMany(picksFrom(formData));
     if (typeof checked === "string") throw new Error(checked);
-    const { item, quantity } = checked;
-
-    const [same] = await tx
-      .select()
-      .from(inventory)
-      .where(
-        and(
-          eq(inventory.characterId, id),
-          eq(inventory.catalogKey, item.key),
-          eq(inventory.isMagic, false),
-          eq(inventory.location, "carried"),
-        ),
-      )
-      .limit(1);
-    if (same) {
-      const total = same.quantity + quantity;
-      if (total > ITEM_MAX_QUANTITY) throw new Error(`That would make ${total} ${item.name}; the most is ${ITEM_MAX_QUANTITY}.`);
-      await tx.update(inventory).set({ quantity: total }).where(eq(inventory.id, same.id));
-      return { before: snapshot(same), after: snapshot({ ...same, quantity: total }) };
+    const out: { before: ReturnType<typeof snapshot> | null; after: ReturnType<typeof snapshot> }[] = [];
+    for (const { item, quantity } of checked) {
+      const [same] = await tx
+        .select()
+        .from(inventory)
+        .where(
+          and(
+            eq(inventory.characterId, id),
+            eq(inventory.catalogKey, item.key),
+            eq(inventory.isMagic, false),
+            eq(inventory.location, "carried"),
+          ),
+        )
+        .limit(1);
+      if (same) {
+        const total = same.quantity + quantity;
+        if (total > ITEM_MAX_QUANTITY) throw new Error(`That would make ${total} ${item.name}; the most is ${ITEM_MAX_QUANTITY}.`);
+        await tx.update(inventory).set({ quantity: total }).where(eq(inventory.id, same.id));
+        out.push({ before: snapshot(same), after: snapshot({ ...same, quantity: total }) });
+        continue;
+      }
+      const row = {
+        characterId: id,
+        name: item.name,
+        kind: kindFor(item.category),
+        quantity,
+        encUnits: item.enc,
+        catalogKey: item.key,
+        location: "carried" as const,
+      };
+      await tx.insert(inventory).values(row);
+      out.push({ before: null, after: snapshot({ ...row, isMagic: false }) });
     }
-    const row = {
-      characterId: id,
-      name: item.name,
-      kind: kindFor(item.category),
-      quantity,
-      encUnits: item.enc,
-      catalogKey: item.key,
-      location: "carried" as const,
-    };
-    await tx.insert(inventory).values(row);
-    return { before: null, after: snapshot({ ...row, isMagic: false }) };
+    return out;
   });
-  await audit(viewer, "gear.added", id, result.before, result.after);
+  for (const c of changes) await audit(viewer, "gear.added", id, c.before, c.after);
   done(id);
 }
 
@@ -242,8 +258,8 @@ async function deleteItemImpl(formData: FormData) {
   done(id);
 }
 
-export async function addCatalogItem(_prev: GearResult, formData: FormData): Promise<GearResult> {
-  return guard(formData, addCatalogItemImpl);
+export async function addCatalogItems(_prev: GearResult, formData: FormData): Promise<GearResult> {
+  return guard(formData, addCatalogItemsImpl);
 }
 
 export async function addCustomItem(_prev: GearResult, formData: FormData): Promise<GearResult> {

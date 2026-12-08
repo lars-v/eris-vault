@@ -1,15 +1,20 @@
 "use client";
 
-import { startTransition, useActionState, useRef, useState, type FormEvent } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { Panel } from "@/components/ui";
+import { gearGroups, type GearGroup } from "@/lib/gear-groups";
+import { bandFor, carriedUnits, unknownUnitItems } from "@/lib/rules/encumbrance";
 import { ITEM_MAX_QUANTITY, ITEM_MAX_UNITS, ITEM_NAME_MAX } from "@/lib/rules/equipment";
 import type { WeaponView } from "@/lib/rules/weapons";
-import { addCatalogItem, addCustomItem, deleteItem, setItemMagic, setItemQuantity, type GearResult } from "../gear-actions";
+import { addCatalogItems, addCustomItem, deleteItem, setItemMagic, setItemQuantity, type GearResult } from "../gear-actions";
+import { PickedFields, pickedTotals, PriceListRows, PriceSearch, type PriceRow } from "../PriceList";
 import { WeaponName } from "./WeaponWindow";
 
 export type GearItem = {
   id: string;
   name: string;
+  /** `inventory.kind`: Weapon, Armor or Gear. Picks the item's group. */
+  kind: string;
   quantity: number;
   encUnits: number | null;
   isMagic: boolean;
@@ -25,42 +30,20 @@ export type GearItem = {
   weapon: WeaponView | null;
 };
 
-export type GearCatalogRow = {
-  key: string;
-  name: string;
-  category: "weapon" | "armor" | "gear";
-  cost: string;
-  enc: number;
-  why: string | null;
-};
-
-const SECTIONS = [
-  { category: "weapon", title: "Weapons" },
-  { category: "armor", title: "Armor" },
-  { category: "gear", title: "Dungeon gear" },
-] as const;
-
 const idle: GearResult = { error: null, at: 0 };
 const inputCls = "min-h-11 min-w-0 rounded-xl border border-line-2 bg-ink px-3 text-[15px] text-parchment";
+const plainButton = "min-h-11 rounded-xl border border-line-2 px-4 text-sm font-semibold text-soft hover:border-lime";
+const limeButton = "min-h-11 rounded-xl bg-lime px-4 text-sm font-semibold text-lime-ink hover:brightness-110 disabled:opacity-60";
 /**
  * The add forms submit through a transition rather than `<form action>`, so
- * React doesn't reset the form afterwards: a reset would put the price-list
- * select back on its first option and lose what was typed after a problem.
+ * React doesn't reset the form afterwards and what was typed or ticked stays
+ * after a problem.
  */
 const submitWith = (action: (fd: FormData) => void) => (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
   const fd = new FormData(e.currentTarget);
   startTransition(() => action(fd));
 };
-
-function AddButton({ pending, tone }: { pending: boolean; tone: "lime" | "plain" }) {
-  const cls = tone === "lime" ? "bg-lime text-lime-ink hover:brightness-110" : "border border-line-2 text-soft hover:border-lime";
-  return (
-    <button type="submit" disabled={pending} className={`min-h-11 rounded-xl px-4 text-sm font-semibold disabled:opacity-60 ${cls}`}>
-      {pending ? "Adding…" : "Add"}
-    </button>
-  );
-}
 
 const units = (n: number) => `${n} unit${n === 1 ? "" : "s"}`;
 
@@ -73,16 +56,25 @@ function Problem({ text }: { text: string | null }) {
   );
 }
 
-/** Carried weight of a row, as the encumbrance total counts it (magic counts 0, campaign ruling). */
+/** Carried weight of a row, as the encumbrance total counts it (magic counts 0, campaign ruling). Blank when not carried. */
 function rowUnits(i: GearItem) {
+  if (i.location !== "carried") return "";
   if (i.isMagic) return "0";
   if (i.encUnits === null) return "?";
   return String(i.encUnits * i.quantity);
 }
 
+/** A group's units, beside its title, so the number column explains itself. */
+function groupUnits(g: GearGroup<GearItem>) {
+  if (g.key === "elsewhere") return "not counted";
+  return `${g.floor ? "at least " : ""}${units(g.units)}`;
+}
+
 /**
- * The Gear panel on the character sheet. Everyone sees the list; the player
- * who owns the character, Jay and admins get an Edit button (can.editGear).
+ * The Gear panel on the character sheet. Everyone sees the list, grouped into
+ * weapons, armor and gear. The player who owns the character, Jay and admins
+ * get an Edit button (can.editGear): adding sits at the top, and each item
+ * gets its quantity and a remove button on its own row.
  */
 export function GearPanel({
   id,
@@ -93,11 +85,12 @@ export function GearPanel({
 }: {
   id: string;
   items: GearItem[];
-  catalog: GearCatalogRow[];
+  catalog: PriceRow[];
   canEdit: boolean;
   staff: boolean;
 }) {
   const [editing, setEditing] = useState(false);
+  const groups = gearGroups(items);
 
   return (
     <Panel
@@ -118,24 +111,28 @@ export function GearPanel({
         )
       }
     >
+      {editing && <AddBar id={id} catalog={catalog} items={items} staff={staff} />}
+
       {items.length === 0 ? (
         <p className="text-sm text-muted">Nothing carried.</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-rule">
-          {items.map((i) => (editing ? <EditRow key={i.id} characterId={id} item={i} staff={staff} /> : <ViewRow key={i.id} item={i} />))}
-        </ul>
+        groups.map((g) => (
+          <section key={g.key} aria-labelledby={`gear-${g.key}-${id}`} className="flex flex-col">
+            <h3
+              id={`gear-${g.key}-${id}`}
+              className="flex items-baseline justify-between gap-3 border-b border-rule pb-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-subtle"
+            >
+              <span>{g.title}</span>
+              <span className="font-normal normal-case tracking-normal">{groupUnits(g)}</span>
+            </h3>
+            <ul className="flex flex-col divide-y divide-rule">
+              {g.items.map((i) =>
+                editing ? <EditRow key={i.id} characterId={id} item={i} staff={staff} /> : <ViewRow key={i.id} item={i} />,
+              )}
+            </ul>
+          </section>
+        ))
       )}
-
-      {editing && (
-        <div className="flex flex-col gap-4 border-t border-rule pt-4">
-          <AddFromList id={id} catalog={catalog} />
-          <AddOther id={id} staff={staff} />
-          <p className="text-xs text-subtle">
-            Adding gear doesn&apos;t change your coins. Price-list weights are from Woundwort&apos;s Warren p. 18.
-          </p>
-        </div>
-      )}
-
     </Panel>
   );
 }
@@ -147,7 +144,7 @@ function ItemMeta({ item }: { item: GearItem }) {
       {item.starting && <span className="text-xs text-subtle">Starting item (Jay&apos;s ruling)</span>}
       {item.notes && <span className="text-xs text-muted">{item.notes}</span>}
       {item.isSpellFocus && <span className="text-xs text-lime">Spell focus: stores spells</span>}
-      {item.location !== "carried" && <span className="text-xs text-subtle">{item.location === "mount" ? "On the mount" : "Stashed"}: not carried</span>}
+      {item.location !== "carried" && <span className="text-xs text-subtle">{item.location === "mount" ? "On the mount" : "Stashed"}</span>}
       {item.warn && <span className="text-xs text-amber">Carried, not used: {item.warn}</span>}
     </>
   );
@@ -170,6 +167,27 @@ function ViewRow({ item }: { item: GearItem }) {
   );
 }
 
+/** The two ways to add: the price list in a dialog, or anything else in a short form. */
+function AddBar({ id, catalog, items, staff }: { id: string; catalog: PriceRow[]; items: GearItem[]; staff: boolean }) {
+  const [other, setOther] = useState(false);
+  return (
+    <div className="flex flex-col gap-3 border-b border-rule pb-4">
+      <div className="flex flex-wrap gap-2">
+        <AddFromList id={id} catalog={catalog} items={items} />
+        <button
+          type="button"
+          onClick={() => setOther((o) => !o)}
+          aria-expanded={other}
+          className={`${plainButton} ${other ? "border-lime text-lime" : ""}`}
+        >
+          Add other item
+        </button>
+      </div>
+      {other && <AddOther id={id} staff={staff} />}
+    </div>
+  );
+}
+
 function EditRow({ characterId, item, staff }: { characterId: string; item: GearItem; staff: boolean }) {
   const [qtyState, qtyAction] = useActionState(setItemQuantity, idle);
   const [magicState, magicAction] = useActionState(setItemMagic, idle);
@@ -188,19 +206,27 @@ function EditRow({ characterId, item, staff }: { characterId: string; item: Gear
     if (qty !== String(item.quantity)) form.current?.requestSubmit();
   };
 
+  // Removing can't be undone by the player for these: ask first.
+  const removeWarning = [
+    item.isMagic ? "Only Jay can add a magic item back." : "",
+    item.isSpellFocus ? "The spells stored in it are lost with it (Jay's ruling)." : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <li className="flex flex-col gap-2 py-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <span className="flex min-w-0 flex-[1_1_10rem] flex-col text-[15px]">
-          <span>{item.name}</span>
+      <div className="flex items-center gap-2">
+        <span className="flex min-w-0 flex-1 flex-col text-[15px]">
+          <span className="break-words">{item.name}</span>
           {!item.isMagic && (
-            <span className="text-xs text-subtle">{item.encUnits === null ? "Weight unknown" : `${units(item.encUnits)} each`}</span>
+            <span className="text-xs text-subtle">
+              {item.encUnits === null ? "Weight unknown" : item.encUnits === 0 ? "No weight" : `${units(item.encUnits)} each`}
+            </span>
           )}
           <ItemMeta item={item} />
-        </span>
-        <span className="flex flex-wrap items-center gap-2">
           {staff && (
-            <form action={magicAction}>
+            <form action={magicAction} className="mt-1.5">
               <input type="hidden" name="id" value={characterId} />
               <input type="hidden" name="itemId" value={item.id} />
               <input type="hidden" name="magic" value={item.isMagic ? "off" : "on"} />
@@ -210,7 +236,7 @@ function EditRow({ characterId, item, staff }: { characterId: string; item: Gear
                 aria-checked={item.isMagic}
                 aria-label={`${item.name} is magic`}
                 title="Magic gear counts 0 units (campaign ruling)"
-                className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 text-[13px] ${
+                className={`flex min-h-9 items-center gap-2 rounded-lg border px-2.5 text-[13px] ${
                   item.isMagic ? "border-lime-edge bg-lime-wash text-lime" : "border-line-2 text-muted hover:border-lime"
                 }`}
               >
@@ -226,139 +252,176 @@ function EditRow({ characterId, item, staff }: { characterId: string; item: Gear
               </button>
             </form>
           )}
-          <form ref={form} action={qtyAction} className="flex items-center">
-            <input type="hidden" name="id" value={characterId} />
-            <input type="hidden" name="itemId" value={item.id} />
-            <button
-              type="submit"
-              name="step"
-              value="-1"
-              disabled={item.quantity <= 1}
-              aria-label={`One fewer ${item.name}`}
-              className="size-11 rounded-l-xl border border-line-2 text-lg text-muted hover:text-lime disabled:opacity-30"
-            >
-              −
-            </button>
-            <input
-              type="number"
-              inputMode="numeric"
-              name="quantity"
-              min={1}
-              max={ITEM_MAX_QUANTITY}
-              value={qty}
-              onChange={(e) => setQty(e.target.value)}
-              onBlur={commit}
-              onKeyDown={(e) => {
-                // Enter would press the first button (−); save the typed number instead.
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  commit();
-                }
-              }}
-              aria-label={`How many ${item.name}`}
-              className="h-11 w-14 border-y border-line-2 bg-ink text-center font-mono text-[15px] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
-            />
-            <button
-              type="submit"
-              name="step"
-              value="1"
-              disabled={item.quantity >= ITEM_MAX_QUANTITY}
-              aria-label={`One more ${item.name}`}
-              className="size-11 rounded-r-xl border border-line-2 text-lg text-muted hover:text-lime disabled:opacity-30"
-            >
-              +
-            </button>
-          </form>
-          <form
-            action={delAction}
-            onSubmit={(e) => {
-              if (item.isMagic && !confirm(`Remove ${item.name}? Only Jay can add a magic item back.`)) e.preventDefault();
-            }}
-          >
-            <input type="hidden" name="id" value={characterId} />
-            <input type="hidden" name="itemId" value={item.id} />
-            <button
-              type="submit"
-              aria-label={`Remove ${item.name}`}
-              className="min-h-11 rounded-xl border border-line-2 px-3 text-[13px] text-muted hover:border-ember hover:text-ember"
-            >
-              Remove
-            </button>
-          </form>
         </span>
+        <form ref={form} action={qtyAction} className="flex flex-none items-center">
+          <input type="hidden" name="id" value={characterId} />
+          <input type="hidden" name="itemId" value={item.id} />
+          <button
+            type="submit"
+            name="step"
+            value="-1"
+            disabled={item.quantity <= 1}
+            aria-label={`One fewer ${item.name}`}
+            className="size-11 rounded-l-xl border border-line-2 text-lg text-muted hover:text-lime disabled:opacity-30"
+          >
+            −
+          </button>
+          <input
+            type="number"
+            inputMode="numeric"
+            name="quantity"
+            min={1}
+            max={ITEM_MAX_QUANTITY}
+            value={qty}
+            onChange={(e) => setQty(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              // Enter would press the first button (−); save the typed number instead.
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commit();
+              }
+            }}
+            aria-label={`How many ${item.name}`}
+            className="h-11 w-12 border-y border-line-2 bg-ink text-center font-mono text-[15px] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+          />
+          <button
+            type="submit"
+            name="step"
+            value="1"
+            disabled={item.quantity >= ITEM_MAX_QUANTITY}
+            aria-label={`One more ${item.name}`}
+            className="size-11 rounded-r-xl border border-line-2 text-lg text-muted hover:text-lime disabled:opacity-30"
+          >
+            +
+          </button>
+        </form>
+        <form
+          action={delAction}
+          className="flex-none"
+          onSubmit={(e) => {
+            if (removeWarning && !confirm(`Remove ${item.name}? ${removeWarning}`)) e.preventDefault();
+          }}
+        >
+          <input type="hidden" name="id" value={characterId} />
+          <input type="hidden" name="itemId" value={item.id} />
+          <button
+            type="submit"
+            aria-label={`Remove ${item.name}`}
+            title="Remove"
+            className="size-11 rounded-xl border border-line-2 text-lg text-muted hover:border-ember hover:text-ember"
+          >
+            ×
+          </button>
+        </form>
       </div>
       <Problem text={qtyState.error ?? magicState.error ?? delState.error} />
     </li>
   );
 }
 
-function AddFromList({ id, catalog }: { id: string; catalog: GearCatalogRow[] }) {
-  const [state, action, pending] = useActionState(addCatalogItem, idle);
-  const [key, setKey] = useState("");
-  const [qty, setQty] = useState("1");
-  const chosen = catalog.find((r) => r.key === key);
+/**
+ * The price list (WW p. 17) in a dialog: tick everything wanted, set how many,
+ * and add it all at once. The footer shows what the character would then carry
+ * (WW pp. 16, 18, 60).
+ */
+function AddFromList({ id, catalog, items }: { id: string; catalog: PriceRow[]; items: GearItem[] }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [state, action, pending] = useActionState(addCatalogItems, idle);
+  const [qty, setQty] = useState<Record<string, number>>({});
+  const [filter, setFilter] = useState("");
+  // The reply that was current when the dialog opened: an older problem isn't shown again.
+  const [openedAt, setOpenedAt] = useState(0);
 
-  // Clear the form after a successful add; keep what was typed after a problem.
-  const [seenAt, setSeenAt] = useState(0);
-  if (state.at !== seenAt) {
-    setSeenAt(state.at);
-    if (!state.error) {
-      setKey("");
-      setQty("1");
-    }
-  }
+  // Close after a successful add. After a problem the dialog stays open with the picks.
+  useEffect(() => {
+    if (state.at && !state.error) dialog.current?.close();
+  }, [state]);
+
+  const open = () => {
+    setQty({});
+    setFilter("");
+    setOpenedAt(state.at);
+    dialog.current?.showModal();
+  };
+
+  const { picked, units: adding, gp, gpOpen } = pickedTotals(catalog, qty);
+  const after = carriedUnits(items) + adding;
+  const floor = unknownUnitItems(items) > 0;
+  const band = bandFor(after);
+  const titleId = `gear-add-${id}`;
 
   return (
-    <form onSubmit={submitWith(action)} className="flex flex-col gap-2">
-      <input type="hidden" name="id" value={id} />
-      <label htmlFor={`gear-key-${id}`} className="text-sm font-semibold">
-        Add from the price list <span className="font-normal text-subtle">· WW p. 17</span>
-      </label>
-      <div className="flex flex-wrap gap-2">
-        <select
-          id={`gear-key-${id}`}
-          name="key"
-          required
-          value={key}
-          onChange={(e) => setKey(e.target.value)}
-          className={`${inputCls} flex-[1_1_14rem] px-2`}
-        >
-          <option value="" disabled>
-            Choose an item…
-          </option>
-          {SECTIONS.map(({ category, title }) => (
-            <optgroup key={category} label={title}>
-              {catalog
-                .filter((r) => r.category === category)
-                .map((r) => (
-                  <option key={r.key} value={r.key}>
-                    {r.name} · {r.cost} · {r.enc === 0 ? "no weight" : units(r.enc)}
-                    {r.why ? " (can carry, can't use)" : ""}
-                  </option>
-                ))}
-            </optgroup>
-          ))}
-        </select>
-        <input
-          type="number"
-          inputMode="numeric"
-          name="quantity"
-          min={1}
-          max={ITEM_MAX_QUANTITY}
-          required
-          value={qty}
-          onChange={(e) => setQty(e.target.value)}
-          aria-label="How many"
-          className={`${inputCls} w-20 text-center font-mono`}
-        />
-        <AddButton pending={pending} tone="lime" />
-      </div>
-      {chosen?.why && <p className="text-xs text-amber">{chosen.why} Anyone may carry anything (Jay&apos;s ruling); the sheet flags it.</p>}
-      <Problem text={state.error} />
-    </form>
+    <>
+      <button type="button" onClick={open} className={limeButton}>
+        Add from price list
+      </button>
+      <dialog
+        ref={dialog}
+        aria-labelledby={titleId}
+        className="m-0 h-dvh max-h-none w-full max-w-none bg-surface text-parchment backdrop:bg-black/70 sm:m-auto sm:h-[85dvh] sm:max-w-[760px] sm:rounded-2xl sm:border sm:border-line"
+      >
+        <form onSubmit={submitWith(action)} className="flex h-full flex-col">
+          <input type="hidden" name="id" value={id} />
+          <PickedFields picked={picked} qty={qty} />
+
+          <div className="flex flex-col gap-3 border-b border-line px-5 pb-4 pt-5">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 id={titleId} className="font-display text-3xl text-parchment-2">
+                Add gear
+              </h2>
+              <span className="text-xs text-subtle">Woundwort&apos;s Warren pp. 17, 18</span>
+            </div>
+            <p className="text-sm text-muted">
+              Tick everything you want and set how many. Items you already carry go up in number. Weight is in units (p. 18).
+            </p>
+            <PriceSearch value={filter} onChange={setFilter} />
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-5 pb-3">
+            <PriceListRows
+              rows={catalog}
+              filter={filter}
+              qty={qty}
+              max={ITEM_MAX_QUANTITY}
+              onQty={(key, n) => setQty((q) => ({ ...q, [key]: n }))}
+            />
+          </div>
+
+          <div className="flex flex-col gap-3 border-t border-line bg-surface-2 px-5 py-4">
+            {state.at !== openedAt && <Problem text={state.error} />}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="text-sm" aria-live="polite">
+                <div>
+                  {picked.length === 0
+                    ? "Nothing ticked yet. Carrying "
+                    : `${picked.length} item${picked.length === 1 ? "" : "s"}, ${units(adding)}. Then `}
+                  {floor ? "at least " : ""}
+                  <span className="font-mono">{after}</span> units: {band.name}
+                  {band.move ? `, move ${band.move}` : ", can't move"}.
+                </div>
+                <div className="text-xs text-subtle">
+                  {picked.length > 0 && `Price list total ${gp} gp${gpOpen ? " plus items priced by Jay" : ""}. `}
+                  Adding gear doesn&apos;t change your coins.
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => dialog.current?.close()} className={plainButton}>
+                  Cancel
+                </button>
+                <button type="submit" disabled={pending || picked.length === 0} className={limeButton}>
+                  {pending ? "Adding…" : picked.length > 1 ? `Add ${picked.length} items` : "Add"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </form>
+      </dialog>
+    </>
   );
 }
 
+/** Loot, a magic item, anything not on the price list. A blank weight stays unknown. */
 function AddOther({ id, staff }: { id: string; staff: boolean }) {
   const [state, action, pending] = useActionState(addCustomItem, idle);
   const [name, setName] = useState("");
@@ -366,6 +429,7 @@ function AddOther({ id, staff }: { id: string; staff: boolean }) {
   const [weight, setWeight] = useState("");
   const [magic, setMagic] = useState(false);
 
+  // Clear the form after a successful add; keep what was typed after a problem.
   const [seenAt, setSeenAt] = useState(0);
   if (state.at !== seenAt) {
     setSeenAt(state.at);
@@ -378,45 +442,52 @@ function AddOther({ id, staff }: { id: string; staff: boolean }) {
   }
 
   return (
-    <form onSubmit={submitWith(action)} className="flex flex-col gap-2">
+    <form onSubmit={submitWith(action)} className="flex flex-col gap-2 rounded-xl border border-line p-3">
       <input type="hidden" name="id" value={id} />
-      <span className="text-sm font-semibold">Add something not on the list</span>
-      <div className="flex flex-wrap gap-2">
-        <input
-          name="name"
-          required
-          maxLength={ITEM_NAME_MAX}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Item name"
-          aria-label="Item name"
-          className={`${inputCls} flex-[1_1_12rem]`}
-        />
-        <input
-          type="number"
-          inputMode="numeric"
-          name="quantity"
-          min={1}
-          max={ITEM_MAX_QUANTITY}
-          required
-          value={qty}
-          onChange={(e) => setQty(e.target.value)}
-          aria-label="How many"
-          className={`${inputCls} w-20 text-center font-mono`}
-        />
-        <input
-          type="number"
-          inputMode="numeric"
-          name="units"
-          min={0}
-          max={ITEM_MAX_UNITS}
-          value={weight}
-          onChange={(e) => setWeight(e.target.value)}
-          placeholder="Units"
-          aria-label="Weight in units each (leave blank if unknown)"
-          className={`${inputCls} w-24 text-center font-mono`}
-        />
-        <AddButton pending={pending} tone="plain" />
+      <span className="text-sm font-semibold">Something not on the price list</span>
+      <input
+        name="name"
+        required
+        maxLength={ITEM_NAME_MAX}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="Item name"
+        aria-label="Item name"
+        className={inputCls}
+      />
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="flex flex-col gap-1 text-xs text-subtle">
+          How many
+          <input
+            type="number"
+            inputMode="numeric"
+            name="quantity"
+            min={1}
+            max={ITEM_MAX_QUANTITY}
+            required
+            value={qty}
+            onChange={(e) => setQty(e.target.value)}
+            className={`${inputCls} w-20 text-center font-mono`}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-subtle">
+          Units each
+          <input
+            type="number"
+            inputMode="numeric"
+            name="units"
+            min={0}
+            max={ITEM_MAX_UNITS}
+            value={weight}
+            onChange={(e) => setWeight(e.target.value)}
+            placeholder="?"
+            aria-describedby={`gear-units-${id}`}
+            className={`${inputCls} w-20 text-center font-mono`}
+          />
+        </label>
+        <button type="submit" disabled={pending} className={`${limeButton} ml-auto`}>
+          {pending ? "Adding…" : "Add"}
+        </button>
       </div>
       {staff && (
         <label className="flex min-h-11 items-center gap-2 text-sm">
@@ -424,7 +495,9 @@ function AddOther({ id, staff }: { id: string; staff: boolean }) {
           Magic item (counts 0 units, campaign ruling)
         </label>
       )}
-      <p className="text-xs text-subtle">Units are per item. Leave them blank if you don&apos;t know; the encumbrance total then shows as a floor.</p>
+      <p id={`gear-units-${id}`} className="text-xs text-subtle">
+        Leave units blank if you don&apos;t know them; the encumbrance total then shows as a floor.
+      </p>
       <Problem text={state.error} />
     </form>
   );
