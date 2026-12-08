@@ -110,6 +110,8 @@ export default async function CharacterPage({
     const allowed = classAllows(wielder, entry);
     return allowed.ok ? null : allowed.why;
   };
+  // Carried weapons with to hit and damage (WW pp. 5, 21): the table under Fighting, and the window a weapon's name opens.
+  const weapons = weaponTable(c.items, { str: b.str, dex: b.dex, race: c.race, wielder });
   const gearItems: GearItem[] = c.items.map((i) => ({
     id: i.id,
     name: i.name,
@@ -121,6 +123,7 @@ export default async function CharacterPage({
     warn: i.isMagic ? null : limitFor(i.catalogKey),
     notes: i.notes,
     starting: i.id === c.startingItemInventoryId,
+    weapon: weapons.weapons.find((w) => w.itemId === i.id) ?? null,
   }));
   const gearCatalog: GearCatalogRow[] = CATALOG.map((i) => ({
     key: i.key,
@@ -243,7 +246,7 @@ export default async function CharacterPage({
                 str={b.str}
                 dex={b.dex}
                 classes={c.classes}
-                weapons={weaponTable(c.items, { str: b.str, dex: b.dex, race: c.race, wielder })}
+                weapons={weapons}
               />
               {lvl && castsSpells(active.class) && (
                 <SpellsPanel

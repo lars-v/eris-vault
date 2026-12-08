@@ -3,7 +3,9 @@
 import { startTransition, useActionState, useRef, useState, type FormEvent } from "react";
 import { Panel } from "@/components/ui";
 import { ITEM_MAX_QUANTITY, ITEM_MAX_UNITS, ITEM_NAME_MAX } from "@/lib/rules/equipment";
+import type { WeaponView } from "@/lib/rules/weapons";
 import { addCatalogItem, addCustomItem, deleteItem, setItemMagic, setItemQuantity, type GearResult } from "../gear-actions";
+import { WeaponName } from "./WeaponWindow";
 
 export type GearItem = {
   id: string;
@@ -19,6 +21,8 @@ export type GearItem = {
   notes: string | null;
   /** The item the character picked to start with (src/lib/rules/starting-items.ts). */
   starting: boolean;
+  /** A carried weapon on WW p. 21: its name opens the weapon window. */
+  weapon: WeaponView | null;
 };
 
 export type GearCatalogRow = {
@@ -155,7 +159,7 @@ function ViewRow({ item }: { item: GearItem }) {
       <span className="flex min-w-0 flex-col">
         <span>
           {item.quantity > 1 && <span className="font-mono text-muted">{item.quantity} × </span>}
-          {item.name}
+          {item.weapon ? <WeaponName weapon={item.weapon} /> : item.name}
         </span>
         <ItemMeta item={item} />
       </span>

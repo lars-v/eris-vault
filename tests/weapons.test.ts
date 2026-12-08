@@ -71,6 +71,98 @@ describe("Weapon Damage by Weapon Class (WW p. 21)", () => {
     expect(t.rows[0].notes.some((n) => n.tone === "amber")).toBe(true);
   });
 
+  it("builds every total from its parts", () => {
+    const t = weaponTable(
+      [item("Dagger +1"), item("Long Sword +2"), item("Short Bow +1"), item("Sling"), item("Battle Axe"), item("Spear")],
+      { ...opts, str: 5, dex: 16, race: "halfling" },
+    );
+    expect(t.rows.length).toBe(8);
+    for (const r of t.rows) {
+      expect(r.hitParts.reduce((n, p) => n + (p.value ?? 0), 0)).toBe(r.toHit);
+      expect(dice(r.damageParts.reduce((n, p) => n + (p.value ?? 0), 0))).toBe(r.damage);
+    }
+  });
+
+  it("names each part of to hit and damage with its page", () => {
+    const t = weaponTable([item("Dagger +1")], { ...opts, str: 18, dex: 16, race: "halfling" });
+    expect(row(t, "Dagger +1")).toMatchObject({
+      toHit: 3,
+      damage: "1d6+2",
+      hitParts: [
+        { label: "Strength 18", value: 2, source: "WW p. 5" },
+        { label: "Magic +1", value: 1, source: "Monsters & Treasure p. 31" },
+      ],
+      damageParts: [
+        { label: "Small weapon", value: -1, source: "WW p. 21" },
+        { label: "Strength 18", value: 2, source: "WW p. 5" },
+        { label: "Magic +1", value: 1, source: "Monsters & Treasure p. 31" },
+      ],
+    });
+    expect(row(t, "Dagger +1", "hurled")).toMatchObject({
+      toHit: 3,
+      damage: "1d6",
+      hitParts: [
+        { label: "Dexterity 16", value: 1, source: "WW p. 5" },
+        { label: "Halfling, hurled weapon", value: 1, source: "WW p. 10" },
+        { label: "Magic +1", value: 1, source: "Monsters & Treasure p. 31" },
+      ],
+      damageParts: [
+        { label: "Small weapon", value: -1, source: "WW p. 21" },
+        { label: "Magic +1", value: 1, source: "Monsters & Treasure p. 31" },
+      ],
+    });
+  });
+
+  it("gives the to hit at short, medium and long range (WW p. 21)", () => {
+    const t = weaponTable([item("Dagger")], { ...opts, dex: 18 });
+    expect(row(t, "Dagger").bands).toBeNull();
+    expect(row(t, "Dagger", "hurled").bands).toEqual([
+      { name: "Short", feet: "1-10", toHit: 2 },
+      { name: "Medium", feet: "11-20", toHit: 1 },
+      { name: "Long", feet: "21-30", toHit: 0 },
+    ]);
+  });
+
+  it("leaves a score not assigned yet out of the total, and says so", () => {
+    const t = weaponTable([item("Mace")], { ...opts, str: null });
+    expect(row(t, "Mace").hitParts).toEqual([{ label: "Strength, not assigned yet", value: null, source: "WW p. 5" }]);
+    expect(row(t, "Mace").toHit).toBe(0);
+  });
+
+  it("cites p. 30 for a magic sword's to hit and gives a magic bow +1 (M&T pp. 30-31)", () => {
+    const t = weaponTable([item("Long Sword +2"), item("Long Bow +3")], opts);
+    expect(row(t, "Long Sword +2").hitParts[1]).toEqual({ label: "Magic +2", value: 2, source: "Monsters & Treasure p. 30" });
+    expect(row(t, "Long Sword +2").damageParts.map((p) => p.label)).toEqual(["Normal weapon", "Strength 10"]);
+    expect(row(t, "Long Bow +3", "missile").hitParts[1]).toEqual({ label: "Magic bow", value: 1, source: "Monsters & Treasure p. 31" });
+    expect(row(t, "Long Bow +3", "missile").damageParts).toEqual([{ label: "Arrow, a normal weapon", value: 0, source: "WW p. 21" }]);
+  });
+
+  it("groups each weapon's rows for its window, with the class's notes", () => {
+    const fighter: Wielder = { cls: "fighting-man", race: "human", int: 10 };
+    const t = weaponTable([item("Dagger", { id: "i1" }), item("Short Bow", { id: "i2" }), item("Torch", { id: "i3" })], {
+      ...opts,
+      wielder: fighter,
+    });
+    expect(t.weapons.map((w) => [w.itemId, w.name, w.kind, w.rows.map((r) => r.use)])).toEqual([
+      ["i1", "Dagger", "Small weapon", ["melee", "hurled"]],
+      ["i2", "Short Bow", "Missile weapon", ["missile"]],
+    ]);
+    expect(t.weapons[0].notes).toEqual([
+      "Fighting-man: a hit with a natural, unadjusted 20 does double damage (WW p. 7).",
+      "Fighting with two weapons does 1d6+1, like a two-handed weapon (WW p. 21).",
+    ]);
+    expect(t.weapons[1].notes).toEqual(["Fighting-man: a hit with a natural, unadjusted 20 does double damage (WW p. 7)."]);
+
+    const thief: Wielder = { cls: "thief", race: "human", int: 10 };
+    expect(weaponTable([item("Dagger")], { ...opts, wielder: thief }).weapons[0].notes[0]).toBe(
+      "Thief: attacking unnoticed from behind gives +4 to hit, and the hit does double damage (WW p. 9).",
+    );
+    const mage: Wielder = { cls: "magic-user", race: "human", int: 10 };
+    expect(weaponTable([item("Dagger")], { ...opts, wielder: mage }).weapons[0].notes).toEqual([
+      "Fighting with two weapons does 1d6+1, like a two-handed weapon (WW p. 21).",
+    ]);
+  });
+
   it("finds weapons by everyday names", () => {
     expect(weaponEntry("darts")?.key).toBe("darts-3");
     expect(weaponEntry("Cudgel")?.key).toBe("club");

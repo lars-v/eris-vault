@@ -123,12 +123,20 @@ export function isAmmunition(catalogKey: string | null, name: string): boolean {
 }
 
 export type WeaponItem = {
+  /** The inventory row, so the gear list can open the same weapon window. */
+  id?: string;
   name: string;
   catalogKey: string | null;
   location: ItemLocation;
   isMagic: boolean;
   magicBonus: number | null;
 };
+
+/** One thing added to a roll, and the page that says so. `value` is null for a score not assigned yet. */
+export type RollPart = { label: string; value: number | null; source: string };
+
+/** A range band of WW p. 21 with the to hit there: short +0, medium -1, long -2. */
+export type RangeBand = { name: "Short" | "Medium" | "Long"; feet: string; toHit: number };
 
 export type WeaponRow = {
   /** The item's own name, as the player wrote it. */
@@ -140,18 +148,53 @@ export type WeaponRow = {
   damage: string;
   /** "arrow" for a bow: the damage is the arrow's. */
   damageFrom: string | null;
-  /** Total to-hit adjustment from Strength or Dexterity, race and magic. */
+  /** Total to-hit adjustment from Strength or Dexterity, race and magic: the sum of `hitParts`. */
   toHit: number;
+  /** What makes up `toHit`. */
+  hitParts: RollPart[];
+  /** What is added to the 1d6 for `damage`, starting with the weapon class. */
+  damageParts: RollPart[];
   ranges: Ranges | null;
+  /** The to hit at each range, for thrown and missile rows. */
+  bands: RangeBand[] | null;
   notes: { text: string; tone: "plain" | "amber" }[];
+};
+
+/** One carried weapon with every way it is used: what the weapon window on the sheet shows. */
+export type WeaponView = {
+  /** The inventory row, when the item came from the database. */
+  itemId: string | null;
+  name: string;
+  /** "Small weapon", "Normal weapon", "Two-handed weapon" (WW p. 21), or "Missile weapon" for a launcher. */
+  kind: string;
+  rows: WeaponRow[];
+  /** Under the rows: the class's own rules for hits, and fighting with two weapons. */
+  notes: string[];
 };
 
 export type WeaponTable = {
   rows: WeaponRow[];
+  /** The same rows, one entry per carried weapon. */
+  weapons: WeaponView[];
   /** Carried items that look like weapons but aren't on WW p. 21. */
   unknown: string[];
   notes: string[];
 };
+
+const KIND: Record<WeaponClass, string> = { small: "Small weapon", normal: "Normal weapon", "two-handed": "Two-handed weapon" };
+const BAND_NAMES = ["Short", "Medium", "Long"] as const;
+
+/** WW p. 21: fighting with two weapons counts as a two-handed weapon. */
+const TWO_WEAPONS_NOTE = "Fighting with two weapons does 1d6+1, like a two-handed weapon (WW p. 21).";
+
+/** The class's own rules for a hit, which the to-hit and damage figures leave out. */
+function classNotes(wielder: Wielder | null): string[] {
+  if (wielder?.cls === "fighting-man") return ["Fighting-man: a hit with a natural, unadjusted 20 does double damage (WW p. 7)."];
+  if (wielder?.cls === "thief") return ["Thief: attacking unnoticed from behind gives +4 to hit, and the hit does double damage (WW p. 9)."];
+  return [];
+}
+
+const sum = (parts: RollPart[]) => parts.reduce((n, p) => n + (p.value ?? 0), 0);
 
 function bonusOf(i: WeaponItem): number {
   if (!i.isMagic) return 0;
@@ -168,8 +211,15 @@ export function weaponTable(
 ): WeaponTable {
   const strMod = opts.str === null ? 0 : abilityModifier(opts.str);
   const dexMod = opts.dex === null ? 0 : abilityModifier(opts.dex);
+  const abilityPart = (name: string, score: number | null, mod: number): RollPart => ({
+    label: score === null ? `${name}, not assigned yet` : `${name} ${score}`,
+    value: score === null ? null : mod,
+    source: "WW p. 5",
+  });
   const rows: WeaponRow[] = [];
+  const weapons: WeaponView[] = [];
   const unknown: string[] = [];
+  const perClass = classNotes(opts.wielder);
 
   for (const item of items.filter((i) => i.location === "carried")) {
     if (isAmmunition(item.catalogKey, item.name)) continue;
@@ -206,14 +256,41 @@ export function weaponTable(
       }
     }
 
+    const view: WeaponView = {
+      itemId: item.id ?? null,
+      name: item.name,
+      kind: entry.weaponClass ? KIND[entry.weaponClass] : "Missile weapon",
+      rows: [],
+      notes: [...perClass, ...(rule.uses.includes("melee") ? [TWO_WEAPONS_NOTE] : [])],
+    };
     for (const use of rule.uses) {
       const weaponClass = rule.ammo?.weaponClass ?? entry.weaponClass!;
       const { hit: magicHit, damage: magicDamage } = magicAdds(entry.key, bonus);
       const notes = [...shared];
-      const strDamage = use === "melee" ? strMod : 0;
-      let toHit = magicHit + (use === "melee" ? strMod : dexMod);
-      if (use === "hurled" && opts.race === "halfling") toHit += 1;
+
+      // WW p. 5: Strength to melee to hit and damage, Dexterity to missile and hurled to hit.
+      const hitParts = [use === "melee" ? abilityPart("Strength", opts.str, strMod) : abilityPart("Dexterity", opts.dex, dexMod)];
+      if (use === "hurled" && opts.race === "halfling") hitParts.push({ label: "Halfling, hurled weapon", value: 1, source: "WW p. 10" });
+      if (magicHit) {
+        hitParts.push(
+          bow
+            ? { label: "Magic bow", value: magicHit, source: "Monsters & Treasure p. 31" }
+            : { label: `Magic +${bonus}`, value: magicHit, source: `Monsters & Treasure p. ${sword ? 30 : 31}` },
+        );
+      }
+      const damageParts: RollPart[] = [
+        {
+          label: rule.ammo ? `${rule.ammo.name[0].toUpperCase()}${rule.ammo.name.slice(1)}, a ${weaponClass} weapon` : KIND[weaponClass],
+          value: CLASS_DAMAGE[weaponClass],
+          source: "WW p. 21",
+        },
+      ];
+      if (use === "melee") damageParts.push(abilityPart("Strength", opts.str, strMod));
+      if (magicDamage) damageParts.push({ label: `Magic +${bonus}`, value: magicDamage, source: "Monsters & Treasure p. 31" });
+      const toHit = sum(hitParts);
+
       if (entry.key === "bastard-sword") {
+        const strDamage = use === "melee" ? strMod : 0;
         notes.push({ text: `Used two-handed: ${dice(CLASS_DAMAGE["two-handed"] + strDamage + magicDamage)} (WW p. 21).`, tone: "plain" });
       }
       if (use !== "melee" && rule.printedLong) {
@@ -222,18 +299,25 @@ export function weaponTable(
           tone: "plain",
         });
       }
-      rows.push({
+      const ranges = use === "melee" ? null : (rule.ranges ?? null);
+      const row: WeaponRow = {
         name: item.name,
         key: entry.key,
         size: entry.weaponClass ? SIZE_LABEL[entry.weaponClass] : null,
         use,
-        damage: dice(CLASS_DAMAGE[weaponClass] + strDamage + magicDamage),
+        damage: dice(sum(damageParts)),
         damageFrom: rule.ammo?.name ?? null,
         toHit,
-        ranges: use === "melee" ? null : (rule.ranges ?? null),
+        hitParts,
+        damageParts,
+        ranges,
+        bands: ranges && ranges.map((feet, i) => ({ name: BAND_NAMES[i], feet, toHit: toHit + RANGE_TO_HIT[i] })),
         notes,
-      });
+      };
+      rows.push(row);
+      view.rows.push(row);
     }
+    weapons.push(view);
   }
 
   const notes: string[] = [];
@@ -254,6 +338,6 @@ export function weaponTable(
   if (opts.race === "halfling") {
     notes.push("Halflings: +1 to hit with any hurled weapon (in the rows above), and a fist-sized rock hurled for 1d3 at +2 (WW p. 10).");
   }
-  if (rows.length > 0) notes.push("Fighting with two weapons does 1d6+1, like a two-handed weapon (WW p. 21).");
-  return { rows, unknown, notes };
+  if (rows.length > 0) notes.push(TWO_WEAPONS_NOTE);
+  return { rows, weapons, unknown, notes };
 }

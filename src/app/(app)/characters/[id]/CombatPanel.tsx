@@ -6,7 +6,8 @@ import { ARMOR_CLASSES, combatRows } from "@/lib/rules/combat";
 import { ordinal } from "@/lib/rules/levelup";
 import { thiefSkills } from "@/lib/rules/thief";
 import { canAffectUndead, patronTurnBonus, turningGroups } from "@/lib/rules/turning";
-import type { WeaponTable } from "@/lib/rules/weapons";
+import type { WeaponRow, WeaponTable, WeaponView } from "@/lib/rules/weapons";
+import { WeaponName } from "./WeaponWindow";
 
 type ClassRow = { id: string; class: CharacterClass; xp: number };
 
@@ -142,6 +143,8 @@ export function CombatPanel({
 
 function WeaponsSection({ weapons }: { weapons: WeaponTable }) {
   const { rows, unknown, notes } = weapons;
+  // Each row with the weapon it belongs to, whose name opens the weapon window.
+  const pairs = weapons.weapons.flatMap((w) => w.rows.map((r) => ({ r, w })));
   if (rows.length === 0 && unknown.length === 0) {
     return (
       <section className="flex flex-col gap-1.5">
@@ -170,8 +173,8 @@ function WeaponsSection({ weapons }: { weapons: WeaponTable }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r, i) => (
-                <WeaponRowView key={`${r.name}-${r.use}-${i}`} row={r} />
+              {pairs.map(({ r, w }, i) => (
+                <WeaponRowView key={`${r.name}-${r.use}-${i}`} row={r} weapon={w} />
               ))}
             </tbody>
           </table>
@@ -183,6 +186,7 @@ function WeaponsSection({ weapons }: { weapons: WeaponTable }) {
         </p>
       )}
       <ul className="flex flex-col gap-0.5 text-xs text-subtle">
+        {rows.length > 0 && <li>Tap a weapon&apos;s name to see how its to hit and damage add up.</li>}
         {notes.map((n) => (
           <li key={n}>{n}</li>
         ))}
@@ -191,12 +195,14 @@ function WeaponsSection({ weapons }: { weapons: WeaponTable }) {
   );
 }
 
-function WeaponRowView({ row: r }: { row: WeaponTable["rows"][number] }) {
+function WeaponRowView({ row: r, weapon }: { row: WeaponRow; weapon: WeaponView }) {
   const td = "px-2 py-1 whitespace-nowrap";
   return (
     <>
       <tr className="border-t border-rule">
-        <td className={`${td} max-w-48 truncate`}>{r.name}</td>
+        <td className={td}>
+          <WeaponName weapon={weapon} className="max-w-48 truncate" />
+        </td>
         <td className={`${td} font-mono`}>{r.size ?? "-"}</td>
         <td className={`${td} font-mono`}>
           {r.damage}
