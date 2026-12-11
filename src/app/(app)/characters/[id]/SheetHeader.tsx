@@ -26,7 +26,7 @@ function Medallion({ c, canEdit }: { c: CharacterSheet; canEdit: boolean }) {
         {!c.portrait && (
           <span
             aria-hidden="true"
-            className="absolute inset-0.5 flex items-center justify-center rounded-[50%] bg-ink font-display text-4xl text-lime opacity-0 transition-opacity group-hover:opacity-100 sm:text-6xl"
+            className="absolute inset-0.5 flex items-center justify-center rounded-[50%] bg-ink font-display text-4xl text-lime opacity-0 transition-opacity group-hover:opacity-100 sm:text-5xl"
           >
             +
           </span>
@@ -63,8 +63,11 @@ function XpBar({ c, xp, lvl, cls }: { c: CharacterSheet; xp: number; lvl: Level;
 }
 
 /**
- * Top of the sheet: portrait, name, who and what the character is, XP, and
- * the two actions people come for (open the build page, approve).
+ * Top of the sheet, in the band above the pinned numbers: portrait, name, who
+ * and what the character is, and the two actions people come for (open the
+ * build page, approve). XP shows here below `lg`, where the strip has no room
+ * for its XP tile. A phone gets a link back to the party, because the sheet's
+ * own tabs take the place of the app's bottom bar there.
  */
 export function SheetHeader({
   c,
@@ -91,9 +94,15 @@ export function SheetHeader({
   // The elf's other class, once its hit points are rolled (Jay's ruling elf-second-class-hp).
   const switchTo = canSwitch && c.race === "elf" ? c.classes.find((k) => !k.active && k.hpMax !== null) : undefined;
   return (
-    <header className="flex flex-wrap items-start gap-4 rounded-2xl border border-line bg-surface p-5 sm:gap-6 sm:p-6">
+    <header className="flex flex-wrap items-start gap-4 sm:gap-6">
       <Medallion c={c} canEdit={canEditPortrait} />
       <div className="flex min-w-0 flex-[999_1_12rem] flex-col gap-2 sm:basis-95">
+        <Link href="/party" className="-my-2 inline-flex min-h-11 items-center gap-1 self-start text-sm text-muted hover:text-lime sm:hidden">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M15 6l-6 6 6 6" />
+          </svg>
+          The party
+        </Link>
         <h1 className="font-display text-4xl leading-none text-parchment-2 sm:text-5xl">{c.name}</h1>
         <div className="text-lede">
           {c.race ? cap(c.race) : "Race not chosen"}
@@ -131,7 +140,11 @@ export function SheetHeader({
             </span>
           )}
         </div>
-        {lvl && active && <XpBar c={c} xp={active.xp} lvl={lvl} cls={active.class} />}
+        {lvl && active && (
+          <div className="lg:hidden">
+            <XpBar c={c} xp={active.xp} lvl={lvl} cls={active.class} />
+          </div>
+        )}
         {canEditPortrait && <PortraitEditor id={c.id} name={c.name} hasPortrait={c.portrait !== null} />}
       </div>
       {(canBuild || (staff && c.status === "submitted") || switchTo) && (

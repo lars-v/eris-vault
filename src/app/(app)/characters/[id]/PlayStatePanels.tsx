@@ -7,6 +7,7 @@ import { applyDrain, currentScore, DRAINABLE, DRAINERS, drainedOut, RECOVERY_PER
 import { applyHpChange, COIN_MAX, GP_MIN, HP_LIMIT, HP_MIN, hpCondition, type HpChange } from "@/lib/rules/overrides";
 import { amountsFor, scoreNow, TEMP_AMOUNT_MAX, TEMP_REASON_MAX } from "@/lib/rules/temporary";
 import { addTemporaryChange, changeDrain, changeHitPoints, endTemporaryChange, setCoins, type StatResult } from "../stat-actions";
+import { vitalFigure, vitalLabel, vitalTile } from "./vital-styles";
 
 const idle: StatResult = { error: null, at: 0 };
 const inputCls =
@@ -58,9 +59,12 @@ function HpBar({ current, max }: { current: number; max: number }) {
 }
 
 /**
- * Hit points on the sheet. The player tracks damage and healing on an
- * approved character; Jay and admins on submitted ones too. The number moves
- * as soon as a button is pressed; the server checks every change.
+ * Hit points, the first tile above the sheet's tabs. The player tracks damage
+ * and healing on an approved character; Jay and admins on submitted ones too.
+ * The number moves as soon as a button is pressed; the server checks every
+ * change. Tapping the number opens the editor for any amount. Below `lg` the
+ * tile is compact: the lines that can wait show while the editor is open,
+ * when the tile takes the whole row.
  */
 export function HitPointsPanel({
   id,
@@ -104,15 +108,22 @@ export function HitPointsPanel({
     }
   }
 
+  const heading = (
+    <h2 className={vitalLabel}>
+      <span className="sm:hidden">HP</span>
+      <span className="hidden sm:inline">Hit points</span>
+    </h2>
+  );
+
   if (max === null || current === null || shown === null) {
     return (
-      <Panel title="Hit points">
+      <section aria-label="Hit points" className={`${vitalTile} flex flex-col gap-1 lg:gap-2`}>
+        {heading}
         <div className="text-sm text-subtle">Not rolled yet</div>
         {handSet}
-      </Panel>
+      </section>
     );
   }
-
 
   const now = shown;
   const preview = (change: HpChange) => applyHpChange({ current: now, max }, change, staff);
@@ -141,66 +152,95 @@ export function HitPointsPanel({
   };
   const healNoop = shown >= max;
 
+  const condition = hpCondition(shown, level);
+  // The number. Where it may be changed, a tap opens the editor.
+  const figure = (extra: string) => {
+    const cls = `${vitalFigure} ${shown <= 0 ? "text-ember" : ""} ${extra}`;
+    const text = (
+      <span aria-live="polite">
+        {shown}
+        <span className="text-base text-subtle lg:text-lg"> / {max}</span>
+      </span>
+    );
+    return canEdit && !editing ? (
+      <button
+        type="button"
+        onClick={() => setEditing(true)}
+        aria-label={`${shown} of ${max} hit points. Change`}
+        title="Change hit points"
+        className={`${cls} cursor-pointer underline decoration-line-2 decoration-dotted underline-offset-4 hover:decoration-lime`}
+      >
+        {text}
+      </button>
+    ) : (
+      <span className={cls}>{text}</span>
+    );
+  };
+  // Lines that can wait: always from `lg`, and on smaller screens while the editor is open.
+  const more = editing ? "" : "max-lg:hidden";
+
   return (
-    <Panel
-      title="Hit points"
-      aside={
-        canEdit &&
-        !editing && (
-          <button type="button" onClick={() => setEditing(true)} className={editBtn}>
+    <section
+      aria-label="Hit points"
+      className={`${vitalTile} flex flex-col gap-1 lg:gap-2 ${editing ? "max-lg:col-span-full" : ""}`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        {heading}
+        {/* A phone has the number up here and the two buttons under it, so two-digit hit points fit. */}
+        {figure("sm:hidden")}
+        {canEdit && !editing && (
+          <button type="button" onClick={() => setEditing(true)} className={`${editBtn} max-lg:hidden`}>
             Change
           </button>
-        )
-      }
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className={`font-mono text-4xl ${shown <= 0 ? "text-ember" : ""}`} aria-live="polite">
-          {shown}
-          <span className="text-lg text-subtle"> / {max}</span>
-        </div>
-        {canEdit && (
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => send({ mode: "damage", amount: 1 })}
-              disabled={shown <= HP_MIN}
-              aria-label="Take 1 damage"
-              title="Take 1 damage"
-              className={`${quickBtn} border-ember-edge text-ember hover:bg-ember-wash`}
-            >
-              −1
-            </button>
-            <button
-              type="button"
-              onClick={() => send({ mode: "heal", amount: 1 })}
-              disabled={healNoop}
-              aria-label="Heal 1"
-              title="Heal 1"
-              className={`${quickBtn} border-line-2 text-lime hover:border-lime`}
-            >
-              +1
-            </button>
-          </div>
         )}
       </div>
-      <HpBar current={shown} max={max} />
-      {playing && <div className="text-xs text-subtle">{playing}&apos;s hit points.</div>}
+      <div className={`items-center gap-2 ${canEdit ? "flex" : "hidden sm:flex"}`}>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => send({ mode: "damage", amount: 1 })}
+            disabled={shown <= HP_MIN}
+            aria-label="Take 1 damage"
+            title="Take 1 damage"
+            className={`${quickBtn} border-ember-edge text-ember hover:bg-ember-wash max-sm:flex-1`}
+          >
+            −1
+          </button>
+        )}
+        <div className={`max-sm:hidden ${canEdit ? "flex-1 text-center" : ""}`}>{figure("")}</div>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => send({ mode: "heal", amount: 1 })}
+            disabled={healNoop}
+            aria-label="Heal 1"
+            title="Heal 1"
+            className={`${quickBtn} border-line-2 text-lime hover:border-lime max-sm:flex-1`}
+          >
+            +1
+          </button>
+        )}
+      </div>
+      <div className={more}>
+        <HpBar current={shown} max={max} />
+      </div>
+      {playing && <div className={`text-xs text-subtle ${more}`}>{playing}&apos;s hit points.</div>}
       {shown > max && <div className="text-xs text-amber">Above the maximum.</div>}
-      {hpCondition(shown, level) === "unconscious" && (
+      {condition === "unconscious" && (
         <div className="text-sm text-amber">
           Unconscious. Loses 1 hit point a round until healed to 1 or more{level !== null ? `, and dies below −${level}` : ""} (WW p. 6;
           Jay&apos;s ruling).
         </div>
       )}
-      {hpCondition(shown, level) === "dead" && (
+      {condition === "dead" && (
         <div className="text-sm text-ember">Dead: below −{level}, one point per level (WW p. 6). A raise dead spell or the like can revive.</div>
       )}
       {others.length > 0 && (
-        <ul className="flex flex-col gap-0.5 border-t border-rule pt-2 text-sm text-muted">
+        <ul className={`flex flex-col gap-0.5 border-t border-rule pt-2 text-xs text-muted ${more}`}>
           {others.map((o) => (
             <li key={o.label}>
               {o.label}: <span className="font-mono">{o.max === null ? "not rolled" : `${o.current ?? o.max} / ${o.max}`}</span>
-              <span className="text-xs text-subtle"> kept apart until the elf switches (WW p. 10)</span>
+              <span className="text-subtle"> kept apart until the elf switches (WW p. 10)</span>
             </li>
           ))}
         </ul>
@@ -219,7 +259,7 @@ export function HitPointsPanel({
           </button>
         </div>
       )}
-      {handSet}
+      {handSet && <div className={more}>{handSet}</div>}
       {!editing && <Problem text={state.error} />}
       {editing && (
         <form
@@ -280,7 +320,7 @@ export function HitPointsPanel({
           </button>
         </form>
       )}
-    </Panel>
+    </section>
   );
 }
 

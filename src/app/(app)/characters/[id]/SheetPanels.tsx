@@ -42,50 +42,58 @@ const divider = "divide-y divide-rule";
  */
 export function AbilitiesPanel({ c, handSet }: { c: CharacterSheet; handSet: ReactNode }) {
   const b = bonusScores(c, c.tempChanges);
+  const rows = ABILITIES.map((a) => {
+    const score = c[a];
+    const amounts = amountsFor(c.tempChanges, a);
+    const now = score === null ? null : scoreNow(score, amounts, isDrainable(a) ? drainedOf(c, a) : 0);
+    // The bonus follows a score changed for a time, not points drained (see nowText).
+    return { a, score, now, mod: now === null ? null : abilityModifier(now.changed), changed: amounts.length > 0 };
+  });
   return (
     <Panel title="Abilities" aside={ABILITY_SOURCE}>
-      {ABILITIES.map((a) => {
-        const score = c[a];
-        if (score === null) {
-          return (
-            <div key={a} className="flex items-center justify-between rounded-xl border border-dashed border-line px-4 py-3 text-sm text-subtle">
-              <span className="font-semibold tracking-wide">{ABILITY_NAMES[a].toUpperCase()}</span>
-              <span>Not assigned yet</span>
-            </div>
-          );
-        }
-        const amounts = amountsFor(c.tempChanges, a);
-        const now = scoreNow(score, amounts, isDrainable(a) ? drainedOf(c, a) : 0);
-        const mod = abilityModifier(now.changed);
-        return (
-          <div key={a} className="flex items-center gap-4 rounded-xl border border-line px-4 py-2">
-            <div className="relative h-12 w-14 flex-none">
-              <div className="absolute inset-0 bg-lime-deep [clip-path:polygon(25%_3%,75%_3%,100%_50%,75%_97%,25%_97%,0_50%)]" />
-              <div className="absolute inset-0.5 flex items-center justify-center bg-surface font-mono text-xl [clip-path:polygon(25%_3%,75%_3%,100%_50%,75%_97%,25%_97%,0_50%)]">
-                {score}
-              </div>
-            </div>
-            <div className="flex flex-1 flex-col text-sm font-semibold tracking-wide">
-              {ABILITY_NAMES[a].toUpperCase()}
-              {c.manualFields.includes(a) && <span className="text-xs font-normal tracking-normal text-amber">Set by hand</span>}
-              {(amounts.length > 0 || now.drained > 0) && (
+      {/* Six tiles, three across: the score, its bonus or penalty, and a mark when it was set by hand or isn't what it was. */}
+      <ul className="grid grid-cols-3 gap-2">
+        {rows.map(({ a, score, now, mod, changed }) => (
+          <li
+            key={a}
+            className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-center ${
+              score === null ? "border border-dashed border-line text-subtle" : "bg-surface-2"
+            }`}
+          >
+            <abbr title={ABILITY_NAMES[a]} className="text-[11px] font-semibold tracking-[0.14em] text-muted uppercase no-underline">
+              {a}
+            </abbr>
+            <span className="font-mono text-2xl leading-7">{score ?? "–"}</span>
+            {score === null || now === null || mod === null ? (
+              <span className="text-[11px]">Not assigned yet</span>
+            ) : (
+              <>
                 <span
-                  className={`text-xs font-normal tracking-normal ${now.now < score ? "text-ember" : now.now > score ? "text-lime" : "text-muted"}`}
+                  className={`min-w-9 rounded-md px-1.5 py-0.5 font-mono text-sm ${
+                    mod > 0 ? "bg-lime-wash text-lime" : mod < 0 ? "bg-ember-wash text-ember" : "text-muted"
+                  }`}
                 >
-                  {nowText(now, amounts.length > 0)}
+                  {formatModifier(mod)}
                 </span>
-              )}
-            </div>
-            <div
-              className={`min-w-11 rounded-lg px-2 py-1.5 text-center font-mono ${
-                mod > 0 ? "bg-lime-wash text-lime" : mod < 0 ? "bg-ember-wash text-ember" : "bg-surface-2 text-muted"
-              }`}
-            >
-              {formatModifier(mod)}
-            </div>
-          </div>
-        );
-      })}
+                {c.manualFields.includes(a) && <span className="text-[11px] text-amber">Set by hand</span>}
+                {(changed || now.drained > 0) && (
+                  <span className={`text-[11px] ${now.now < score ? "text-ember" : now.now > score ? "text-lime" : "text-muted"}`}>
+                    {now.now} now
+                  </span>
+                )}
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      {/* How a score came to differ, in words: a tile has no room for them. */}
+      {rows.map(({ a, score, now, changed }) =>
+        score !== null && now !== null && (changed || now.drained > 0) ? (
+          <p key={a} className={`text-xs ${now.now < score ? "text-ember" : now.now > score ? "text-lime" : "text-muted"}`}>
+            {ABILITY_NAMES[a]} {score}, {nowText(now, changed)}
+          </p>
+        ) : null,
+      )}
       {canReadAndWrite(b.int) === false && (
         <p className="text-sm text-amber">
           Can&apos;t read or write: Intelligence {b.int} (WW p. 11{b.int === 3 ? "" : "; Jay's ruling for 4 to 6"}).

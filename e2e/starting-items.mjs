@@ -110,9 +110,11 @@ try {
   if (SHOTS) await step6(pat).screenshot({ path: `${SHOTS}/step6-armor.png` });
 
   // The sheet: chain mail (AC 5) +1 makes 4, Dex 10 changes nothing (Jay's ruling magic-armor-ac).
-  await pat.goto(`${BASE}/characters/${fighter}`);
+  // The gear list is behind the sheet's "Gear and coins" tab; the Armor class tile above the tabs opens the working in a window.
+  await pat.goto(`${BASE}/characters/${fighter}?tab=gear`);
   await pat.getByText("Starting item (Jay's ruling)").waitFor();
-  const acPanel = pat.locator("section", { has: pat.getByRole("heading", { name: /Armor class/i }) }).first();
+  await pat.getByRole("button", { name: /^Armor class/ }).click();
+  const acPanel = pat.getByRole("dialog").locator("section", { has: pat.getByRole("heading", { name: /Armor class/i }) }).first();
   const acText = await acPanel.innerText();
   assert.match(acText, /\b4\b/, `armor class should show 4:\n${acText}`);
 

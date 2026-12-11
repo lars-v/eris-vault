@@ -57,6 +57,8 @@ const as = async (token) => {
   return ctx.newPage();
 };
 const shot = async (page, name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+// The sheet keeps minions behind its "Notes and minions" tab (src/lib/sheet-tabs.ts); ?tab=notes opens the sheet on it.
+const sheet = (id) => `${BASE}/characters/${id}?tab=notes`;
 const panelOf = (page) => page.locator("section", { has: page.getByRole("heading", { name: "Minions" }) });
 const optionNames = async (select) => (await select.locator("option").allTextContents()).map((t) => t.trim());
 
@@ -66,7 +68,7 @@ try {
 
   // The player pairs two of their own characters from the minion's sheet.
   const pat = await as("tok-pat");
-  await pat.goto(`${BASE}/characters/${minion.id}`);
+  await pat.goto(sheet(minion.id));
   const panel = panelOf(pat);
   const serve = panel.getByLabel(`Make ${minion.name} a minion of`);
   await serve.waitFor();
@@ -91,7 +93,7 @@ try {
   await shot(pat, "minion-sheet");
 
   // The master's sheet lists the minion, and won't offer to make the master serve its own minion.
-  await pat.goto(`${BASE}/characters/${master.id}`);
+  await pat.goto(sheet(master.id));
   const mpanel = panelOf(pat);
   await mpanel.getByRole("heading", { name: `Serving ${master.name}` }).waitFor();
   await mpanel.getByRole("link", { name: minion.name }).waitFor();
@@ -107,14 +109,14 @@ try {
 
   // Another player sees the pairing but can't change it.
   const sam = await as("tok-sam");
-  await sam.goto(`${BASE}/characters/${minion.id}`);
+  await sam.goto(sheet(minion.id));
   await panelOf(sam).getByText(`${minion.name} serves ${master.name}.`).waitFor();
   assert.equal(await panelOf(sam).getByRole("button", { name: /Let .* go/ }).count(), 0);
   assert.equal(await panelOf(sam).locator("select").count(), 0);
 
   // Jay sets loyalty; the band follows the Retainer Loyalty Table (WW p. 15).
   const jay = await as("tok-jay");
-  await jay.goto(`${BASE}/characters/${minion.id}`);
+  await jay.goto(sheet(minion.id));
   const jpanel = panelOf(jay);
   const loyaltyBefore = await audits("minion.loyalty_set", minion.id);
   await jpanel.getByLabel("Set loyalty").fill("-4");
@@ -127,7 +129,7 @@ try {
 
   // The player lets the minion go from the master's sheet, in two steps.
   const releasedBefore = await audits("minion.released", minion.id);
-  await pat.goto(`${BASE}/characters/${master.id}`);
+  await pat.goto(sheet(master.id));
   await panelOf(pat).getByRole("button", { name: `Let ${minion.name} go` }).click();
   await panelOf(pat).getByText(`${minion.name} stops serving ${master.name}. Loyalty is lost.`).waitFor();
   await panelOf(pat).getByRole("button", { name: "Yes, let go" }).click();
@@ -138,7 +140,7 @@ try {
   // From the master's side: a throwaway draft takes the minion, then is deleted, which lets the minion go.
   [throwaway] = await sql`insert into characters (owner_id, name, status, cha)
     values ('u-pat', ${`E2E Master ${Date.now() % 100000}`}, 'draft', 16) returning id, name`;
-  await pat.goto(`${BASE}/characters/${throwaway.id}`);
+  await pat.goto(sheet(throwaway.id));
   const take = panelOf(pat).getByLabel(`Give ${throwaway.name} a minion`);
   await take.selectOption({ label: minion.name });
   await panelOf(pat).getByText(`Loyalty starts at +1, ${throwaway.name}'s Charisma bonus`).waitFor();
@@ -146,7 +148,7 @@ try {
   await panelOf(pat).getByRole("link", { name: minion.name }).waitFor();
   assert.deepEqual(await link(minion.id), { master_id: throwaway.id, loyalty: 1 });
   // Serving someone already: not offered as anyone else's minion until let go.
-  await pat.goto(`${BASE}/characters/${master.id}`);
+  await pat.goto(sheet(master.id));
   const give = panelOf(pat).getByLabel(`Give ${master.name} a minion`);
   if (await give.count()) assert.ok(!(await optionNames(give)).includes(minion.name), "a serving minion isn't offered");
   await pat.goto(`${BASE}/party?view=mine`);

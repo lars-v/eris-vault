@@ -39,6 +39,8 @@ assert.ok(latest.every((e) => e.action !== "load"), "Release any stored spell on
 const [{ n: rollsBefore }] = await sql`select count(*)::int as n from rolls`;
 const [{ n: auditBefore }] = await sql`select count(*)::int as n from audit_log where character_id = ${c.id} and action like 'staff.%'`;
 
+// The sheet keeps the spell staff behind its Spells tab (src/lib/sheet-tabs.ts); ?tab=spells opens the sheet on it.
+const SHEET = `${BASE}/characters/${c.id}?tab=spells`;
 const browser = await chromium.launch();
 const as = async (token) => {
   const ctx = await browser.newContext();
@@ -49,7 +51,7 @@ const as = async (token) => {
 try {
   // The owner sets the staff, loads Sleep, sees it, releases it.
   const pat = await as("tok-pat");
-  await pat.goto(`${BASE}/characters/${c.id}`);
+  await pat.goto(SHEET);
   const card = pat.locator("section", { has: pat.getByRole("heading", { name: "Spell staff" }) });
   await card.waitFor();
   const slot1 = card.getByTestId("staff-slot-1");
@@ -74,14 +76,14 @@ try {
 
   // A different player sees the card read-only.
   const sam = await as("tok-sam");
-  await sam.goto(`${BASE}/characters/${c.id}`);
+  await sam.goto(SHEET);
   const samCard = sam.locator("section", { has: sam.getByRole("heading", { name: "Spell staff" }) });
   await samCard.getByTestId("staff-slot-1").getByText("Sleep", { exact: true }).waitFor();
   // The stored spell's name is a button that opens its text (spell-text.mjs); nothing else is.
   assert.equal(await samCard.locator('button:not([aria-haspopup="dialog"])').count(), 0, "a non-owner player sees no buttons on the card");
   console.log("ok: a non-owner player sees the card read-only");
 
-  await pat.goto(`${BASE}/characters/${c.id}`);
+  await pat.goto(SHEET);
   await slot1.getByRole("button", { name: "Release" }).click();
   await slot1.getByText("Release Sleep?").waitFor();
   await slot1.getByRole("button", { name: "Yes, release Sleep" }).click();

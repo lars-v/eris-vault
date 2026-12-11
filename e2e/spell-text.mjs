@@ -49,6 +49,8 @@ const as = async (token, viewport) => {
   return ctx.newPage();
 };
 const shot = async (page, name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png` });
+// The sheet keeps spells behind its Spells tab (src/lib/sheet-tabs.ts); ?tab=spells opens the sheet on it.
+const sheet = (id) => `${BASE}/characters/${id}?tab=spells`;
 
 /**
  * Opens the full spell list on a character sheet and taps one spell. `button`
@@ -56,7 +58,7 @@ const shot = async (page, name) => SHOTS && page.screenshot({ path: `${SHOTS}/${
  * Greyhawk spell reads "Greyhawk spell: Shield", a reversed one "Bless reversed").
  */
 async function open(page, id, spellName, button = spellName) {
-  if (!page.url().endsWith(`/characters/${id}`)) await page.goto(`${BASE}/characters/${id}`);
+  if (page.url() !== sheet(id)) await page.goto(sheet(id));
   // A cleric's whole list folds away; a magic-user's sheet shows the spellbook.
   const list = page.locator("details", { has: page.locator("summary", { hasText: /spells · \d+/ }) });
   const book = page.getByRole("region", { name: "Spellbook" });
@@ -155,7 +157,7 @@ try {
   // A chaotic cleric's underlined spells read "reversed" (WW p. 29).
   assert.equal(await pat.getByRole("button", { name: "Bless reversed", exact: true }).count(), 0);
   await sql`update characters set alignment = 'chaotic' where id = ${cl}`;
-  await pat.goto(`${BASE}/characters/${cl}`);
+  await pat.goto(sheet(cl));
   d = await open(pat, cl, "Bless", "Bless reversed");
   await d.getByText(/Priests of Chaos will employ a reversed version of the spell/).waitFor();
   await close(d);
@@ -167,7 +169,7 @@ try {
   // Prepared spells open the same text.
   const [{ spells_prepared: prepared }] = await sql`select spells_prepared from characters where id = ${mu}`;
   if (prepared.length > 0) {
-    await pat.goto(`${BASE}/characters/${mu}`);
+    await pat.goto(sheet(mu));
     const card = pat.locator("section", { has: pat.getByRole("heading", { name: "Spells" }) });
     const first = card.locator("ul").first().getByRole("button").first();
     await first.click();

@@ -3,7 +3,7 @@ import { Nav } from "@/components/Nav";
 import { getCharacter, minionChoices, rulingsByKey, sheetsForCharacter, statOverrides } from "@/lib/queries";
 import { ABILITIES, abilityModifier } from "@/lib/rules/abilities";
 import { armorClass } from "@/lib/rules/armor";
-import { cappedLevelFor, CLASS_NAMES } from "@/lib/rules/advancement";
+import { cappedLevelFor, CLASS_NAMES, countedHpLevel, levelsToRoll } from "@/lib/rules/advancement";
 import { CATALOG, catalogItem, classAllows, type Wielder } from "@/lib/rules/equipment";
 import { overrideOpen, playStateOpen } from "@/lib/rules/overrides";
 import { castsSpells } from "@/lib/rules/spells";
@@ -12,6 +12,7 @@ import { amountsFor, bonusScores } from "@/lib/rules/temporary";
 import { weaponTable } from "@/lib/rules/weapons";
 import { can } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
+import { parseTab, sheetTabs } from "@/lib/sheet-tabs";
 import { CombatPanel } from "./CombatPanel";
 import type { PriceRow } from "../PriceList";
 import { GearPanel, type GearItem } from "./GearPanel";
@@ -21,37 +22,32 @@ import { hasMinionPanel, MINION_RULINGS, MinionsPanel } from "./MinionsPanel";
 import { NotesPanel } from "./NotesPanel";
 import { CoinsPanel, EnergyDrainPanel, HitPointsPanel, TemporaryChangesPanel } from "./PlayStatePanels";
 import { SheetHeader } from "./SheetHeader";
-import {
-  AbilitiesPanel,
-  ArmorClassPanel,
-  ELF_RULINGS,
-  EncumbrancePanel,
-  ImportFlagsPanel,
-  RacePanel,
-  RollsPanel,
-  SavingThrowPanel,
-  UploadedSheetsPanel,
-} from "./SheetPanels";
+import { AbilitiesPanel, ELF_RULINGS, EncumbrancePanel, ImportFlagsPanel, RacePanel, RollsPanel, UploadedSheetsPanel } from "./SheetPanels";
+import { PhoneTabBar, SheetTabs, TabBar, TabPanel, TabsAnchor } from "./SheetTabs";
 import { SpellsPanel } from "./SpellsPanel";
 import { SpellStaffPanel, STAFF_RULINGS } from "./SpellStaffPanel";
+import { ArmorVital, MoveVital, SaveVital, XpVital } from "./Vitals";
 
 /**
  * The character sheet. Layout, top to bottom:
- * header (with Edit and Approve), the numbers used every round (hit points,
- * armor class, saving throw), then two columns: what the character is and
- * carries on the left, levels, fighting and spells on the right. Records
- * (notes, rolls, uploaded sheet) and GM tools close the page.
+ * a band with the header (with Edit and Approve), then the numbers looked at
+ * every round (hit points, armor class, saving throw, move, XP) and the tabs,
+ * which stay pinned to the top of the screen while the page scrolls. Under
+ * them, one tab at a time (src/lib/sheet-tabs.ts):
+ * Play (fighting, skills, abilities, race), Spells, Gear and coins, Levels,
+ * Notes (with minions and the uploaded sheet), Rolls, and GM for Jay and
+ * admins. On a phone the tabs are a bar at the bottom of the screen.
  */
 export default async function CharacterPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; tab?: string }>;
 }) {
   const viewer = await requireUser();
   const { id } = await params;
-  const { error } = await searchParams;
+  const { error, tab } = await searchParams;
   const c = await getCharacter(id);
   if (!c) notFound();
 
@@ -111,7 +107,7 @@ export default async function CharacterPage({
     const allowed = classAllows(wielder, entry);
     return allowed.ok ? null : allowed.why;
   };
-  // Carried weapons with to hit and damage (WW pp. 5, 21): the table under Fighting, and the window a weapon's name opens.
+  // Carried weapons with to hit and damage (WW pp. 5, 21): the Weapons card on the Play tab, and the window a weapon's name opens.
   const weapons = weaponTable(c.items, { str: b.str, dex: b.dex, race: c.race, wielder });
   const gearItems: GearItem[] = c.items.map((i) => ({
     id: i.id,
@@ -137,125 +133,153 @@ export default async function CharacterPage({
     why: limitFor(i.key),
   }));
 
-  // Import flags are for Jay's review: at the top for him and the player while the
-  // character waits on him, at the end otherwise.
+  // Import flags are for Jay's review: at the top of Play for him and the player while the
+  // character waits on him. Jay always has them on his own tab; everyone else under Notes otherwise.
   const flags = c.importFlags.length > 0 ? <ImportFlagsPanel flags={c.importFlags} /> : null;
   const flagsFirst = c.status === "submitted" && (staff || isOwner);
+  const flagsInNotes = flags !== null && !staff && !flagsFirst;
+
+  // Which tabs this sheet has (src/lib/sheet-tabs.ts).
+  const casts = Boolean(active && lvl && castsSpells(active.class));
+  const showSpells = Boolean(active) && (casts || showStaff);
+  const showLevels = Boolean(active) && inPlay;
+  // A class with a new level whose hit points wait to be rolled, worked out as the levels panel does.
+  const levelUp =
+    showLevels &&
+    c.classes.some((k) => {
+      const rolled = c.levelDice.filter((d) => d.class === k.class && !d.lostAt).map((d) => d.level);
+      return levelsToRoll(c.race, k.class, k.xp, countedHpLevel(k.hpMax !== null, k.baseHpLevel, rolled)).length > 0;
+    });
+  const showNotes = Boolean(c.notes) || canNotes;
+  // What the race brings: under the fighting cards, whose column is the shorter one. Humans have no panel.
+  const race = (
+    <RacePanel c={c} canRollDarkSight={can.editPlayState(viewer, c) && c.status !== "draft"} rulings={elfRulings} staff={staff} />
+  );
+  const tabs = sheetTabs({
+    spells: showSpells,
+    levels: showLevels,
+    levelUp,
+    notes: showNotes || showMinions || sheets.length > 0 || flagsInNotes,
+    minions: showMinions,
+    gm: staff,
+    items: c.items.length,
+    rolls: c.rolls.length,
+    flags: c.importFlags.length,
+  });
 
   return (
     <>
-      <Nav viewer={viewer} active="party" />
-      <main className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-6 sm:px-8 sm:py-10">
-        <SheetHeader
-          c={c}
-          lvl={lvl}
-          imported={imported}
-          canEditPortrait={can.editPortrait(viewer, c)}
-          canBuild={canBuild}
-          staff={staff}
-          showGrants={staff || isOwner}
-          canSwitch={canPlay}
-        />
-
-        {error && (
-          <div role="alert" className="rounded-xl border border-ember-edge bg-ember-wash px-4 py-3 text-sm text-ember">
-            {error}
-          </div>
-        )}
-
-        {flagsFirst && flags}
-
-        {/* The numbers looked at every round. */}
-        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-          <div className="md:col-span-2 xl:col-span-1 [&>section]:h-full">
-            <HitPointsPanel
-              id={c.id}
-              current={c.hpCurrent}
-              max={c.hpMax}
-              level={lvl?.level ?? null}
-              canEdit={canPlay}
-              staff={staff}
-              handSet={c.manualFields.includes("hpMax") ? handSetNote(["hpMax"]) : null}
-              playing={elfClasses && active ? CLASS_NAMES[active.class] : null}
-              others={c.classes
-                .filter((k) => elfClasses && k.id !== active?.id)
-                .map((k) => ({ label: CLASS_NAMES[k.class], current: k.hpCurrent, max: k.hpMax }))}
-            />
-          </div>
-          <ArmorClassPanel ac={armorClass(c.items, b.dex, wielder)} />
-          <SavingThrowPanel c={c} />
-        </div>
-
-        {/* With no class chosen the right column is empty, so the left one spreads out instead. */}
-        <div className={`grid items-start gap-5 ${active ? "lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]" : ""}`}>
-          <div className={active ? "flex min-w-0 flex-col gap-5" : "grid items-start gap-5 md:grid-cols-2"}>
-            <AbilitiesPanel c={c} handSet={handSetNote(ABILITIES)} />
-            {inPlay && (canPlay || c.strDrained > 0 || c.conDrained > 0) && (
-              <EnergyDrainPanel
-                id={c.id}
-                scores={{ str: c.str, con: c.con }}
-                drained={{ str: c.strDrained, con: c.conDrained }}
-                changed={{ str: amountsFor(c.tempChanges, "str"), con: amountsFor(c.tempChanges, "con") }}
-                canEdit={canPlay}
-              />
-            )}
-            {showTemp && (
-              <TemporaryChangesPanel
-                id={c.id}
-                scores={{ str: c.str, int: c.int, wis: c.wis, dex: c.dex, con: c.con, cha: c.cha }}
-                drained={{ str: c.strDrained, int: 0, wis: 0, dex: 0, con: c.conDrained, cha: 0 }}
-                changes={c.tempChanges.map((t) => ({
-                  id: t.id,
-                  ability: t.ability,
-                  amount: t.amount,
-                  reason: t.reason,
-                  added: t.createdAt.toISOString().slice(0, 10),
-                  addedByName: t.addedByName,
-                }))}
-                canEdit={canPlay}
-              />
-            )}
-            <RacePanel
+      {/* On a phone the sheet's tabs take the bottom bar. The top bar still leads to the party and the account. */}
+      <Nav viewer={viewer} active="party" tabbar={false} />
+      <SheetTabs tabs={tabs} initial={parseTab(tab, tabs)}>
+        <div className="bg-ink-2">
+          <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 pt-5 pb-4 sm:px-8 sm:pt-7">
+            <SheetHeader
               c={c}
-              canRollDarkSight={can.editPlayState(viewer, c) && c.status !== "draft"}
-              rulings={elfRulings}
+              lvl={lvl}
+              imported={imported}
+              canEditPortrait={can.editPortrait(viewer, c)}
+              canBuild={canBuild}
               staff={staff}
+              showGrants={staff || isOwner}
+              canSwitch={canPlay}
             />
-          </div>
 
-          {active && (
-            <div className="flex min-w-0 flex-col gap-5">
-              {inPlay && (
-                <LevelPanel
-                  characterId={c.id}
-                  race={c.race}
-                  alignment={c.alignment}
-                  wis={b.wis}
-                  classes={c.classes}
-                  conModifier={b.con === null ? 0 : abilityModifier(b.con)}
-                  levelDice={c.levelDice}
-                  canRoll={can.editPlayState(viewer, c)}
-                  canEditXp={can.editXp(viewer, c)}
-                  canDrain={can.drainLevels(viewer)}
-                />
-              )}
-              <CombatPanel
-                race={c.race}
-                alignment={c.alignment}
-                deity={c.deity}
-                str={b.str}
-                dex={b.dex}
-                classes={c.classes}
-                weapons={weapons}
-              />
-            </div>
-          )}
+            {error && (
+              <div role="alert" className="rounded-xl border border-ember-edge bg-ember-wash px-4 py-3 text-sm text-ember">
+                {error}
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Spells across the full width: the day's spells beside the spellbook or list, then the spell staff. */}
-        {active && ((lvl && castsSpells(active.class)) || showStaff) && (
-          <div className="flex flex-col gap-5">
-            {lvl && castsSpells(active.class) && (
+        {/*
+          The numbers looked at every round, then the tabs. Pinned to the top while the page scrolls,
+          except on a wide but short screen, where they would leave too little room under them.
+          Taller than the screen (the hit point editor open on a small phone), the bar scrolls inside itself.
+        */}
+        <TabsAnchor />
+        <div className="sticky top-0 z-30 max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-b border-rule bg-ink-2 sm:max-h-dvh sm:[@media(max-height:43.9rem)]:static sm:[@media(max-height:43.9rem)]:max-h-none">
+          <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 pt-1 pb-2 sm:px-8 sm:pb-0 lg:gap-3">
+            {/* Tiles of one height, until the hit point editor opens: then only its tile grows. */}
+            <div className="grid grid-cols-[minmax(0,2.6fr)_repeat(3,minmax(0,1fr))] items-stretch gap-2 has-[form]:items-start lg:grid-cols-[minmax(0,1.6fr)_repeat(4,minmax(0,1fr))] lg:gap-3">
+              <HitPointsPanel
+                id={c.id}
+                current={c.hpCurrent}
+                max={c.hpMax}
+                level={lvl?.level ?? null}
+                canEdit={canPlay}
+                staff={staff}
+                handSet={c.manualFields.includes("hpMax") ? handSetNote(["hpMax"]) : null}
+                playing={elfClasses && active ? CLASS_NAMES[active.class] : null}
+                others={c.classes
+                  .filter((k) => elfClasses && k.id !== active?.id)
+                  .map((k) => ({ label: CLASS_NAMES[k.class], current: k.hpCurrent, max: k.hpMax }))}
+              />
+              <ArmorVital ac={armorClass(c.items, b.dex, wielder)} />
+              <SaveVital c={c} />
+              <MoveVital items={c.items} />
+              {active && <XpVital race={c.race} cls={active.class} xp={active.xp} named={elfClasses} levelUp={levelUp} />}
+            </div>
+            <TabBar />
+          </div>
+        </div>
+
+        <main className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-5 sm:px-8 sm:py-6">
+          <TabPanel id="play">
+            {flagsFirst && flags}
+
+            {/* Fighting and the race on the left, the scores on the right. With no class chosen there is nothing to fight with, so the right column spreads out instead. */}
+            <div className={`grid items-start gap-5 ${active ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]" : ""}`}>
+              {active && (
+                <div className="flex min-w-0 flex-col gap-5">
+                  <CombatPanel
+                    race={c.race}
+                    alignment={c.alignment}
+                    deity={c.deity}
+                    str={b.str}
+                    dex={b.dex}
+                    classes={c.classes}
+                    weapons={weapons}
+                  />
+                  {race}
+                </div>
+              )}
+              <div className={active ? "flex min-w-0 flex-col gap-5" : "grid items-start gap-5 md:grid-cols-2"}>
+                <AbilitiesPanel c={c} handSet={handSetNote(ABILITIES)} />
+                {inPlay && (canPlay || c.strDrained > 0 || c.conDrained > 0) && (
+                  <EnergyDrainPanel
+                    id={c.id}
+                    scores={{ str: c.str, con: c.con }}
+                    drained={{ str: c.strDrained, con: c.conDrained }}
+                    changed={{ str: amountsFor(c.tempChanges, "str"), con: amountsFor(c.tempChanges, "con") }}
+                    canEdit={canPlay}
+                  />
+                )}
+                {showTemp && (
+                  <TemporaryChangesPanel
+                    id={c.id}
+                    scores={{ str: c.str, int: c.int, wis: c.wis, dex: c.dex, con: c.con, cha: c.cha }}
+                    drained={{ str: c.strDrained, int: 0, wis: 0, dex: 0, con: c.conDrained, cha: 0 }}
+                    changes={c.tempChanges.map((t) => ({
+                      id: t.id,
+                      ability: t.ability,
+                      amount: t.amount,
+                      reason: t.reason,
+                      added: t.createdAt.toISOString().slice(0, 10),
+                      addedByName: t.addedByName,
+                    }))}
+                    canEdit={canPlay}
+                  />
+                )}
+                {!active && race}
+              </div>
+            </div>
+          </TabPanel>
+
+          {/* The day's spells beside the spellbook or list, then the spell staff. */}
+          <TabPanel id="spells">
+            {active && lvl && castsSpells(active.class) && (
               <SpellsPanel
                 id={c.id}
                 cls={active.class}
@@ -283,36 +307,68 @@ export default async function CharacterPage({
                 staff={staff}
               />
             )}
-          </div>
-        )}
+          </TabPanel>
 
-        {/* What the character carries, across the full width: coins and the weight carried side by side, then the gear, whose groups flow into columns. */}
-        <div className="grid gap-5 md:grid-cols-2">
-          <CoinsPanel id={c.id} gp={c.coinsGp} sp={c.coinsSp} cp={c.coinsCp} canEdit={canPlay} />
-          <EncumbrancePanel items={c.items} />
-          <div className="min-w-0 md:col-span-2">
-            <GearPanel id={c.id} items={gearItems} catalog={gearCatalog} canEdit={can.editGear(viewer, c)} staff={staff} />
-          </div>
-        </div>
+          {/* What the character carries: coins and the weight carried side by side, then the gear, whose groups flow into columns. */}
+          <TabPanel id="gear">
+            <div className="grid gap-5 md:grid-cols-2">
+              <CoinsPanel id={c.id} gp={c.coinsGp} sp={c.coinsSp} cp={c.coinsCp} canEdit={canPlay} />
+              <EncumbrancePanel items={c.items} />
+              <div className="min-w-0 md:col-span-2">
+                <GearPanel id={c.id} items={gearItems} catalog={gearCatalog} canEdit={can.editGear(viewer, c)} staff={staff} />
+              </div>
+            </div>
+          </TabPanel>
 
-        {showMinions && (
-          <MinionsPanel
-            c={c}
-            choices={choices}
-            canReleaseSelf={c.master !== null && can.releaseMinion(viewer, c, c.master)}
-            releasable={new Set(c.minions.filter((m) => can.releaseMinion(viewer, m, c)).map((m) => m.id))}
-            canSetLoyalty={can.setLoyalty(viewer)}
-            showOwner={staff}
-            rulings={minionRulings}
-            staff={staff}
-          />
-        )}
-        {(c.notes || canNotes) && <NotesPanel id={c.id} notes={c.notes} canEdit={canNotes} />}
-        <RollsPanel c={c} imported={imported} />
-        {sheets.length > 0 && <UploadedSheetsPanel sheets={sheets} />}
-        {!flagsFirst && flags}
-        {staff && <GmToolsPanel c={c} canOverride={canOverride} />}
-      </main>
+          {showLevels && (
+            <TabPanel id="levels">
+              <LevelPanel
+                characterId={c.id}
+                race={c.race}
+                alignment={c.alignment}
+                wis={b.wis}
+                classes={c.classes}
+                conModifier={b.con === null ? 0 : abilityModifier(b.con)}
+                levelDice={c.levelDice}
+                canRoll={can.editPlayState(viewer, c)}
+                canEditXp={can.editXp(viewer, c)}
+                canDrain={can.drainLevels(viewer)}
+              />
+            </TabPanel>
+          )}
+
+          <TabPanel id="notes">
+            {showNotes && <NotesPanel id={c.id} notes={c.notes} canEdit={canNotes} />}
+            {showMinions && (
+              <MinionsPanel
+                c={c}
+                choices={choices}
+                canReleaseSelf={c.master !== null && can.releaseMinion(viewer, c, c.master)}
+                releasable={new Set(c.minions.filter((m) => can.releaseMinion(viewer, m, c)).map((m) => m.id))}
+                canSetLoyalty={can.setLoyalty(viewer)}
+                showOwner={staff}
+                rulings={minionRulings}
+                staff={staff}
+              />
+            )}
+            {sheets.length > 0 && <UploadedSheetsPanel sheets={sheets} />}
+            {flagsInNotes && flags}
+          </TabPanel>
+
+          <TabPanel id="rolls">
+            <RollsPanel c={c} imported={imported} />
+          </TabPanel>
+
+          {/* Checked here, not only in TabPanel: what a client component is handed reaches the browser even when it shows none of it. */}
+          {staff && (
+            <TabPanel id="gm">
+              {flags}
+              <GmToolsPanel c={c} canOverride={canOverride} />
+            </TabPanel>
+          )}
+        </main>
+        <PhoneTabBar />
+      </SheetTabs>
     </>
   );
 }

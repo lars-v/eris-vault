@@ -81,7 +81,8 @@ try {
   await pat.waitForURL(new RegExp(`/characters/${dwarfId}$`));
 
   // Jay rolls 2nd level: current hit points rise with the maximum (level-hp-current).
-  await jay.goto(`${BASE}/characters/${dwarfId}`);
+  // The sheet keeps its panels behind tabs (src/lib/sheet-tabs.ts); ?tab= opens the sheet on one.
+  await jay.goto(`${BASE}/characters/${dwarfId}?tab=levels`);
   await jay.getByText("2nd to 3rd level reached").waitFor();
   const [before] = await sql`select hp_max, hp_current from characters where id = ${dwarfId}`;
   await jay.getByRole("button", { name: "Roll hit points for 2nd level" }).click();
@@ -93,7 +94,7 @@ try {
   assert.equal(after.hp_current, before.hp_current + die.gain);
 
   // One level per award (one-level-per-adventure): 3rd-level fighter at 5,000; 16,000 would be 5th.
-  const xpBox = panel(jay, "Levels and hit points").getByRole("spinbutton", { name: "XP" });
+  const xpBox = panel(jay, "Levels and hit points").getByRole("spinbutton", { name: "Total XP" });
   await xpBox.fill("16000");
   await jay.getByText("No single award gains more than one level").waitFor();
   assert.equal(await panel(jay, "Levels and hit points").getByRole("button", { name: "Save" }).count(), 0);
@@ -110,18 +111,22 @@ try {
   console.log("ok: Ashan, unconscious and dead");
 
   // 3. Saving throw bonuses add together (save-bonus-stacking): halfling thief +2 and +1.
+  // The Saving throw tile above the tabs opens the working in a window.
   await jay.goto(`${BASE}/characters/${raz.id}`);
-  const saves = panel(jay, "Saving throw");
+  await jay.getByRole("button", { name: /^Saving throw/ }).click();
+  const saves = jay.getByRole("dialog").locator("section", { has: jay.getByRole("heading", { name: "Saving throw", exact: true }) });
   await saves.getByText("Class and race bonuses add together").waitFor();
   assert.match(await saves.innerText(), /Together: \+3 vs death, \+3 vs poison/);
   console.log("ok: save bonuses add together");
 
   // 4. Anyone may carry anything (carry-unusable-gear); clerics don't use edged weapons.
-  await pat.goto(`${BASE}/characters/${vicar.id}`);
+  await pat.goto(`${BASE}/characters/${vicar.id}?tab=gear`);
   await pat.getByRole("button", { name: "Edit gear" }).click();
-  const sword = pat.locator("option[value=long-sword]");
-  assert.equal(await sword.isDisabled(), false, "a cleric can add a long sword");
-  assert.match(await sword.innerText(), /can carry, can't use/);
+  await pat.getByRole("button", { name: "Add from price list" }).click();
+  const sword = pat.getByRole("dialog", { name: "Add gear" }).locator("li", { has: pat.getByText("Long Sword", { exact: true }) });
+  assert.equal(await sword.getByRole("checkbox").isDisabled(), false, "a cleric can add a long sword");
+  assert.match(await sword.innerText(), /Can carry, can't use/);
+  await pat.keyboard.press("Escape");
   console.log("ok: carry anything");
 
   // 5. A spell stored in a staff is lost when the staff leaves the gear (staff-loss).
@@ -130,7 +135,7 @@ try {
     values (${conjurer.id}, 'E2E Staff', 'Weapon', 1, 3, 'staff') returning id`;
   await sql`insert into stored_spell_events (character_id, inventory_id, slot, spell, action, actor_id)
     values (${conjurer.id}, ${staff.id}, 1, 'mu:sleep', 'load', 'u-pat')`;
-  await pat.goto(`${BASE}/characters/${conjurer.id}`);
+  await pat.goto(`${BASE}/characters/${conjurer.id}?tab=gear`);
   await pat.getByRole("button", { name: "Edit gear" }).click();
   await pat.getByRole("button", { name: "Remove E2E Staff" }).click();
   await pat.getByRole("button", { name: "Remove E2E Staff" }).waitFor({ state: "detached" });

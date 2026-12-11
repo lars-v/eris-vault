@@ -38,6 +38,8 @@ const audits = async () => (await sql`select actor_id from audit_log where chara
 const [{ n: rollsBefore }] = await sql`select count(*)::int as n from rolls`;
 const auditBefore = (await audits()).length;
 
+// The sheet keeps spells behind its Spells tab (src/lib/sheet-tabs.ts); ?tab=spells opens the sheet on it.
+const SHEET = `${BASE}/characters/${c.id}?tab=spells`;
 const browser = await chromium.launch();
 const as = async (token) => {
   const ctx = await browser.newContext();
@@ -58,7 +60,7 @@ async function waitFor(check, what) {
 try {
   // The owner adds Charm Person.
   const pat = await as("tok-pat");
-  await pat.goto(`${BASE}/characters/${c.id}`);
+  await pat.goto(SHEET);
   const panel = spellsPanel(pat);
   const sb = panel.getByRole("region", { name: "Spellbook" });
   await sb.getByRole("heading", { name: "Spellbook · 1 spell" }).waitFor();
@@ -113,7 +115,7 @@ try {
 
   // Another player sees the book read-only.
   const sam = await as("tok-sam");
-  await sam.goto(`${BASE}/characters/${c.id}`);
+  await sam.goto(SHEET);
   const samBook = spellsPanel(sam).getByRole("region", { name: "Spellbook" });
   await samBook.getByRole("heading", { name: "Spellbook · 1 spell" }).waitFor();
   await samBook.getByText("Charm Person").waitFor();
@@ -124,7 +126,7 @@ try {
   // Player changes aren't audited; Jay's are.
   assert.equal((await audits()).length, auditBefore, "player spellbook changes write no audit rows");
   const jay = await as("tok-jay");
-  await jay.goto(`${BASE}/characters/${c.id}`);
+  await jay.goto(SHEET);
   const jayBook = spellsPanel(jay).getByRole("region", { name: "Spellbook" });
   await jayBook.getByRole("button", { name: "Edit spellbook" }).click();
   await jayBook.getByRole("button", { name: "Web" }).click();

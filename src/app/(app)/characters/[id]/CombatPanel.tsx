@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { Panel } from "@/components/ui";
 import type { Alignment, CharacterClass, Race } from "@/db/schema";
 import { abilityModifier, formatModifier } from "@/lib/rules/abilities";
@@ -6,7 +7,7 @@ import { ARMOR_CLASSES, combatRows } from "@/lib/rules/combat";
 import { ordinal } from "@/lib/rules/levelup";
 import { thiefSkills } from "@/lib/rules/thief";
 import { canAffectUndead, patronTurnBonus, turningGroups } from "@/lib/rules/turning";
-import type { WeaponRow, WeaponTable, WeaponView } from "@/lib/rules/weapons";
+import { WEAPONS_SOURCE, type WeaponRow, type WeaponTable, type WeaponView } from "@/lib/rules/weapons";
 import { WeaponName } from "./WeaponWindow";
 
 type ClassRow = { id: string; class: CharacterClass; xp: number };
@@ -16,10 +17,11 @@ const cell = "px-1.5 py-1 text-center font-mono";
 const USE_LABEL = { melee: "Melee", hurled: "Thrown", missile: "Missile" } as const;
 
 /**
- * The weapon table from page 1 of the paper sheet (damage and ranges WW p. 21),
- * then rolls that change with level: to hit (WW pp. 19-20), thief skills (WW p. 9)
- * and a cleric's power over undead (WW p. 8). Elves keep a record per class
- * (WW p. 10), so every class gets its own block.
+ * The cards of the sheet's Play tab, one after another: the weapon table from
+ * page 1 of the paper sheet (damage and ranges WW p. 21), then the rolls that
+ * change with level, each in a card of its own: to hit (WW pp. 19-20), thief
+ * skills (WW p. 9) and a cleric's power over undead (WW p. 8). Elves keep a
+ * record per class (WW p. 10), so every class gets its own cards.
  */
 export function CombatPanel({
   race,
@@ -42,24 +44,19 @@ export function CombatPanel({
   const strMod = str === null ? null : abilityModifier(str);
   const dexMod = dex === null ? null : abilityModifier(dex);
   return (
-    <Panel title="Fighting and skills" aside="Woundwort's Warren pp. 8-9, 19-20">
+    <>
       <WeaponsSection weapons={weapons} />
       {classes.map((k) => {
         const level = cappedLevelFor(race, k.class, k.xp).level;
         const rows = combatRows(k.class, level);
         const undeadOk = canAffectUndead(alignment);
+        // An elf has a card of each kind per class, so each names its class.
+        const whose = classes.length > 1 ? ` · ${CLASS_NAMES[k.class]}, ${ordinal(level)} level` : "";
         return (
-          <div key={k.id} className="flex min-w-0 flex-col gap-4">
-            {classes.length > 1 && (
-              <h3 className="text-sm font-semibold">
-                {CLASS_NAMES[k.class]}, {ordinal(level)} level
-              </h3>
-            )}
-
-            <section className="flex min-w-0 flex-col gap-1.5">
-              <h4 className="text-[13px] font-semibold tracking-wide text-muted">Roll to hit on d20 (WW p. 20)</h4>
+          <Fragment key={k.id}>
+            <Panel title={`Roll to hit on d20${whose}`} aside="Woundwort's Warren p. 20">
               <div className="overflow-x-auto">
-                <table className="text-sm">
+                <table className="w-full text-sm">
                   <thead>
                     <tr className="text-xs text-subtle">
                       <th className="px-1.5 py-1 text-left font-normal">AC</th>
@@ -73,11 +70,11 @@ export function CombatPanel({
                   <tbody>
                     {rows.map((r) => (
                       <tr key={r.row} className="border-t border-rule">
-                        <th className="px-1.5 py-1 text-left text-xs font-normal whitespace-nowrap text-subtle">
+                        <th className="px-1.5 py-1.5 text-left text-xs font-normal whitespace-nowrap text-subtle">
                           Need
                         </th>
                         {r.toHit.map((n, i) => (
-                          <td key={i} className={cell}>
+                          <td key={i} className={`${cell} py-1.5 text-base text-lime`}>
                             {n}
                           </td>
                         ))}
@@ -99,18 +96,17 @@ export function CombatPanel({
                 {k.class === "thief" ? " Attacking unnoticed from behind: +4 to hit and double damage (WW p. 9)." : ""}
                 {k.class === "fighting-man" ? " A natural 20 does double damage (WW p. 7)." : ""}
               </p>
-            </section>
+            </Panel>
 
             {k.class === "thief" && (
-              <section className="flex flex-col gap-1.5">
-                <h4 className="text-[13px] font-semibold tracking-wide text-muted">Thief skills (WW p. 9)</h4>
-                <ul className="grid max-w-md grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm">
+              <Panel title={`Thief skills${whose}`} aside="Woundwort's Warren p. 9">
+                <ul className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2 text-sm">
                   {thiefSkills(level).map((s) => (
-                    <li key={s.key} className="contents">
-                      <span className="text-muted">
+                    <li key={s.key} className="flex items-center justify-between gap-2 rounded-xl bg-surface-2 px-3 py-2">
+                      <span>
                         {s.name} <span className="text-xs text-subtle">{s.kind}</span>
                       </span>
-                      <span className="text-right font-mono">{s.value ?? "-"}</span>
+                      <span className={`font-mono text-lg ${s.value === null ? "text-subtle" : ""}`}>{s.value ?? "-"}</span>
                     </li>
                   ))}
                 </ul>
@@ -119,12 +115,11 @@ export function CombatPanel({
                   skills: the range that succeeds. A dash means not yet. A failed Read Magic roll misreads the scroll, with a backfire
                   or unexpected result.
                 </p>
-              </section>
+              </Panel>
             )}
 
             {k.class === "cleric" && (
-              <section className="flex min-w-0 flex-col gap-1.5">
-                <h4 className="text-[13px] font-semibold tracking-wide text-muted">Affecting undead on 2d6 (WW p. 8)</h4>
+              <Panel title={`Affecting undead on 2d6${whose}`} aside="Woundwort's Warren p. 8">
                 {undeadOk === false ? (
                   <p className="text-sm text-soft">
                     Neutral clerics can&apos;t affect undead or demon-types. Declaring for Law or Chaos gives the power at once.
@@ -132,12 +127,12 @@ export function CombatPanel({
                 ) : (
                   <TurningGroups level={level} chaotic={alignment === "chaotic"} bonus={patronTurnBonus(deity)} />
                 )}
-              </section>
+              </Panel>
             )}
-          </div>
+          </Fragment>
         );
       })}
-    </Panel>
+    </>
   );
 }
 
@@ -147,19 +142,17 @@ function WeaponsSection({ weapons }: { weapons: WeaponTable }) {
   const pairs = weapons.weapons.flatMap((w) => w.rows.map((r) => ({ r, w })));
   if (rows.length === 0 && unknown.length === 0) {
     return (
-      <section className="flex flex-col gap-1.5">
-        <h4 className="text-[13px] font-semibold tracking-wide text-muted">Weapons (WW p. 21)</h4>
+      <Panel title="Weapons" aside={WEAPONS_SOURCE}>
         <p className="text-sm text-muted">No weapons carried. Weapons in the gear list show here with damage and range.</p>
-      </section>
+      </Panel>
     );
   }
   const th = "px-2 py-1 font-normal";
   return (
-    <section className="flex min-w-0 flex-col gap-1.5">
-      <h4 className="text-[13px] font-semibold tracking-wide text-muted">Weapons (WW p. 21)</h4>
+    <Panel title="Weapons" aside={WEAPONS_SOURCE} className="min-w-0">
       {rows.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="text-sm">
+          <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-subtle">
                 <th className={th}>Weapon</th>
@@ -191,7 +184,7 @@ function WeaponsSection({ weapons }: { weapons: WeaponTable }) {
           <li key={n}>{n}</li>
         ))}
       </ul>
-    </section>
+    </Panel>
   );
 }
 

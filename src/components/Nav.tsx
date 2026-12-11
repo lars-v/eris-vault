@@ -28,8 +28,9 @@ export function SignOutButton() {
 /**
  * Top bar on every screen, plus a bottom tab bar on phones. The tab bar repeats the
  * `data-guide` names so the first-time guide points at whichever copy is showing.
+ * `tabbar={false}` leaves the bottom bar out: the character sheet puts its own tabs there.
  */
-export function Nav({ viewer, active }: { viewer: CurrentUser; active?: Tab }) {
+export function Nav({ viewer, active, tabbar = true }: { viewer: CurrentUser; active?: Tab; tabbar?: boolean }) {
   const item = (key: Tab) =>
     `rounded-lg px-3.5 py-2.5 text-[15px] ${
       active === key ? "bg-surface-2 font-medium text-parchment-2" : "text-muted hover:text-lime"
@@ -117,36 +118,38 @@ export function Nav({ viewer, active }: { viewer: CurrentUser; active?: Tab }) {
       </nav>
 
       {/* Phones: the main links sit at the bottom, in thumb reach. globals.css pads the page for it. */}
-      <nav
-        aria-label="Sections"
-        data-tabbar
-        className="fixed inset-x-0 bottom-0 z-50 flex border-t border-rule bg-ink-2 pb-[env(safe-area-inset-bottom)] sm:hidden"
-      >
-        <Link href="/party" className={tab("party")} aria-current={active === "party" ? "page" : undefined}>
-          {dot("party")}
-          Party
-        </Link>
-        <Link href="/rolls" data-guide="nav-rolls" className={tab("rolls")} aria-current={active === "rolls" ? "page" : undefined}>
-          {dot("rolls")}
-          Roll log
-        </Link>
-        {staff && (
-          <Link href="/gm" data-guide="nav-gm" className={tab("gm")} aria-current={active === "gm" ? "page" : undefined}>
-            {dot("gm")}
-            GM tools
+      {tabbar && (
+        <nav
+          aria-label="Sections"
+          data-tabbar
+          className="fixed inset-x-0 bottom-0 z-50 flex border-t border-rule bg-ink-2 pb-[env(safe-area-inset-bottom)] sm:hidden"
+        >
+          <Link href="/party" className={tab("party")} aria-current={active === "party" ? "page" : undefined}>
+            {dot("party")}
+            Party
           </Link>
-        )}
-        {viewer.role === "admin" && (
-          <Link href="/admin" data-guide="nav-admin" className={tab("admin")} aria-current={active === "admin" ? "page" : undefined}>
-            {dot("admin")}
-            Admin
+          <Link href="/rolls" data-guide="nav-rolls" className={tab("rolls")} aria-current={active === "rolls" ? "page" : undefined}>
+            {dot("rolls")}
+            Roll log
           </Link>
-        )}
-        <Link href="/account" className={tab("account")} aria-current={active === "account" ? "page" : undefined}>
-          {dot("account")}
-          Account
-        </Link>
-      </nav>
+          {staff && (
+            <Link href="/gm" data-guide="nav-gm" className={tab("gm")} aria-current={active === "gm" ? "page" : undefined}>
+              {dot("gm")}
+              GM tools
+            </Link>
+          )}
+          {viewer.role === "admin" && (
+            <Link href="/admin" data-guide="nav-admin" className={tab("admin")} aria-current={active === "admin" ? "page" : undefined}>
+              {dot("admin")}
+              Admin
+            </Link>
+          )}
+          <Link href="/account" className={tab("account")} aria-current={active === "account" ? "page" : undefined}>
+            {dot("account")}
+            Account
+          </Link>
+        </nav>
+      )}
     </>
   );
 }

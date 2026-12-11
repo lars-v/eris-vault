@@ -15,7 +15,7 @@ export function initials(name: string) {
 export function Portrait({ name, src, size }: { name: string; src: string | null; size: "card" | "sheet" }) {
   const shape =
     size === "sheet"
-      ? "h-20 w-16 border-2 text-2xl sm:h-32 sm:w-26 sm:text-4xl"
+      ? "h-20 w-16 border-2 text-2xl sm:h-25 sm:w-20 sm:text-3xl"
       : "h-20 w-16 border-[1.5px] text-2xl";
   return (
     <div className={`flex flex-none items-center justify-center overflow-hidden rounded-[50%] border-lime bg-ink font-display text-lime ${shape}`}>

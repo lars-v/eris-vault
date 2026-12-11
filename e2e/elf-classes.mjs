@@ -59,6 +59,8 @@ const as = async (token) => {
   return ctx.newPage();
 };
 const section = (page, title) => page.locator("section", { has: page.getByRole("heading", { name: title, exact: true }) });
+/** The sheet keeps its panels behind tabs (src/lib/sheet-tabs.ts); hit points stay in the strip above them. */
+const openTab = (page, name) => page.getByRole("tab", { name }).click();
 
 try {
   const pat = await as("tok-pat");
@@ -126,6 +128,7 @@ try {
   await section(pat, "Elf").getByText(/secret doors and passages on 1-4 in 6/).waitFor();
   console.log("ok: sheet shows the class played, the other class's hit points, and the race panel");
 
+  await openTab(pat, "Levels");
   const levels = section(pat, "Levels and hit points");
   const muBlock = levels.locator("div", { has: pat.getByRole("heading", { name: /^Magic-User/ }) }).last();
   await muBlock.getByRole("button", { name: "Roll hit points for 2nd level" }).click();
@@ -142,6 +145,7 @@ try {
   await pat.getByText("Elf, playing as Magic-User").waitFor();
   await hpPanel.getByText("Magic-User's hit points.").waitFor();
   assert.deepEqual(await copy(id), { hp_max: muAfter.hp_max, hp_current: muAfter.hp_current });
+  await openTab(pat, "Spells");
   await section(pat, "Spells").waitFor();
   const [audit] = await sql`select before, after from audit_log where character_id = ${id} and action = 'character.class_switched' order by created_at desc limit 1`;
   assert.deepEqual([audit.before.class, audit.after.class], ["fighting-man", "magic-user"], "the switch is in Jay's log");

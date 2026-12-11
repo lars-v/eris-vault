@@ -85,8 +85,8 @@ function WeaponDialog({ weapon, onClose }: { weapon: WeaponView; onClose: () => 
               <p key={t}>{t}</p>
             ))}
             <p>
-              Add the to-hit bonus to the d20 roll. The roll needed for each armor class is under Fighting and skills
-              (WW p. 20).
+              Add the to-hit bonus to the d20 roll. The roll needed for each armor class is on the Play tab, under Roll to
+              hit on d20 (WW p. 20).
             </p>
           </footer>
         </div>

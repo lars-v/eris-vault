@@ -124,8 +124,9 @@ try {
   await dialog.getByRole("button", { name: "Close" }).click();
   await dialog.waitFor({ state: "hidden" });
 
-  // 2. The same window from the gear list; Escape closes it.
-  const gear = page.locator("section").filter({ has: page.getByRole("heading", { name: /^Gear/ }) });
+  // 2. The same window from the gear list, behind the sheet's "Gear and coins" tab; Escape closes it.
+  await page.getByRole("tab", { name: "Gear and coins" }).click();
+  const gear =page.locator("section").filter({ has: page.getByRole("heading", { name: /^Gear/ }) });
   await gear.getByRole("button", { name: "E2E Dagger +1" }).click();
   await dialog.waitFor();
   await page.keyboard.press("Escape");
@@ -159,7 +160,7 @@ try {
 
   // 4. On a phone the window fits the screen.
   const phone = await as("tok-pat", { width: 390, height: 844 });
-  await phone.goto(`${BASE}/characters/${halfling.id}`);
+  await phone.goto(`${BASE}/characters/${halfling.id}?tab=gear`);
   await phone.locator("section").filter({ has: phone.getByRole("heading", { name: /^Gear/ }) }).getByRole("button", { name: "E2E Dagger +1" }).click();
   const small = phone.getByRole("dialog", { name: "E2E Dagger +1" });
   await small.waitFor();

@@ -66,8 +66,10 @@ const abilities = (page) => page.locator("section", { has: page.getByRole("headi
 /** WW p. 5, and the sheet's way of writing it. */
 const mod = (s) => (s === 3 ? -2 : s <= 6 ? -1 : s <= 14 ? 0 : s <= 17 ? 1 : 2);
 const fmt = (m) => (m > 0 ? `+${m}` : m < 0 ? `−${-m}` : "0");
-/** The modifier box on one ability's row. */
-const modBox = (page, name) => abilities(page).locator("div.rounded-xl").filter({ hasText: name.toUpperCase() }).locator("div.min-w-11");
+/** The modifier box on one ability's tile. */
+const modBox = (page, name) => abilities(page).locator("li", { has: page.locator(`abbr[title="${name}"]`) }).locator("span.min-w-9");
+/** The sheet keeps its panels behind tabs (src/lib/sheet-tabs.ts); abilities and these changes are on the first, Play. */
+const openTab = (page, name) => page.getByRole("tab", { name }).click();
 
 /** Opens the form, picks the score, types the amount and cause, and presses Raise or Lower. */
 async function add(page, ability, amount, reason, button) {
@@ -98,7 +100,7 @@ try {
   await panel.getByLabel("What causes it?").fill("Strength spell, 8 game hours");
   await panel.getByRole("button", { name: /^Raise/ }).click();
   await panel.getByText("Strength spell, 8 game hours").waitFor();
-  await abilities(pat).getByText(`+5 for a time: ${str + 5} now`, { exact: true }).waitFor();
+  await abilities(pat).getByText(`Strength ${str}, +5 for a time: ${str + 5} now`, { exact: true }).waitFor();
   assert.deepEqual(await open(approved.id), [{ ability: "str", amount: 5, reason: "Strength spell, 8 game hours", added_by: "u-pat" }]);
   // The score itself stays as it is.
   assert.equal((await sql`select str from characters where id = ${approved.id}`)[0].str, str);
@@ -111,13 +113,13 @@ try {
   // A second change past 18 stops at 18 (Jay's ruling ability-range).
   await add(pat, "Strength", 18 - str, "Potion of giant strength", `Raise: 18 now`);
   await panel.getByText("Potion of giant strength").waitFor();
-  await abilities(pat).getByText(`+${18 - str + 5} for a time: 18 now (kept within 3 to 18, Jay's ruling)`, { exact: true }).waitFor();
+  await abilities(pat).getByText(`Strength ${str}, +${18 - str + 5} for a time: 18 now (kept within 3 to 18, Jay's ruling)`, { exact: true }).waitFor();
   assert.equal(await modBox(pat, "Strength").textContent(), "+2");
 
   // A change and energy drain on the same score: the change, then the drained points.
   await sql`update characters set con_drained = 3 where id = ${approved.id}`;
   await add(pat, "Constitution", 2, "Methuselah's Curse", /^Lower/);
-  await abilities(pat).getByText(`−2 for a time, 3 drained: ${con - 5} now (WW p. 56)`, { exact: true }).waitFor();
+  await abilities(pat).getByText(`Constitution ${con}, −2 for a time, 3 drained: ${con - 5} now (WW p. 56)`, { exact: true }).waitFor();
   // The energy drain panel shows the same score now.
   const drainPanel = pat.locator("section", { has: pat.getByRole("heading", { name: "Energy drain" }) });
   await drainPanel.getByText(`Constitution ${con}, 3 drained: ${con - 5} now`, { exact: true }).waitFor();
@@ -125,18 +127,21 @@ try {
 
   // Constitution raised to 15: survive adversity and the next hit die follow it, drain doesn't.
   await add(pat, "Constitution", 17 - con, "Potion of vitality", /^Raise/);
-  await abilities(pat).getByText(`+${15 - con} for a time, 3 drained: 12 now (WW p. 56)`, { exact: true }).waitFor();
+  await abilities(pat).getByText(`Constitution ${con}, +${15 - con} for a time, 3 drained: 12 now (WW p. 56)`, { exact: true }).waitFor();
   await abilities(pat).getByText("Survive adversity, Constitution 15: 100% chance").waitFor();
   assert.equal(await modBox(pat, "Constitution").textContent(), "+1");
+  await openTab(pat, "Levels");
   const levels = pat.locator("section", { has: pat.getByRole("heading", { name: "Levels and hit points" }) });
+  await levels.waitFor();
   if ((await levels.getByText(/hit die is 1d6/).count()) > 0) await levels.getByText(/\+1 for Constitution/).waitFor();
+  await openTab(pat, "Play");
   await drainPanel.getByText(`Constitution ${con}, 3 drained: 12 now`, { exact: true }).waitFor();
   await panel.getByRole("button", { name: `End +${17 - con} Constitution, Potion of vitality` }).click();
-  await abilities(pat).getByText(`−2 for a time, 3 drained: ${con - 5} now (WW p. 56)`, { exact: true }).waitFor();
+  await abilities(pat).getByText(`Constitution ${con}, −2 for a time, 3 drained: ${con - 5} now (WW p. 56)`, { exact: true }).waitFor();
 
   // Ending a change puts the score back.
   await panel.getByRole("button", { name: "End +5 Strength, Strength spell, 8 game hours" }).click();
-  await abilities(pat).getByText(`+${18 - str} for a time: 18 now`, { exact: true }).waitFor();
+  await abilities(pat).getByText(`Strength ${str}, +${18 - str} for a time: 18 now`, { exact: true }).waitFor();
   assert.equal((await open(approved.id)).length, 2);
   // Two ended so far: the potion of vitality and the Strength spell.
   assert.equal(await audits(approved.id, "character.temporary_ended"), auditBase.ended + 2);
@@ -147,7 +152,7 @@ try {
   await panel.getByRole("button", { name: /^End .*Potion of giant strength$/ }).click();
   // Strength has no change left; Constitution's stays.
   await abilities(pat).getByText(/for a time:/).waitFor({ state: "detached" });
-  await abilities(pat).getByText(`−2 for a time, 3 drained: ${con - 5} now (WW p. 56)`, { exact: true }).waitFor();
+  await abilities(pat).getByText(`Constitution ${con}, −2 for a time, 3 drained: ${con - 5} now (WW p. 56)`, { exact: true }).waitFor();
   await panelOf(pat2).getByRole("button", { name: /^End .*Potion of giant strength$/ }).click();
   await panelOf(pat2).getByRole("alert").filter({ hasText: "That change has already ended." }).waitFor();
 
@@ -166,7 +171,7 @@ try {
   const jay = await as("tok-jay");
   await jay.goto(`${BASE}/characters/${submitted.id}`);
   await add(jay, "Dexterity", 1, "Cursed ring", /^Lower/);
-  await abilities(jay).getByText(`−1 for a time: ${submitted.dex - 1} now`, { exact: true }).waitFor();
+  await abilities(jay).getByText(`Dexterity ${submitted.dex}, −1 for a time: ${submitted.dex - 1} now`, { exact: true }).waitFor();
   assert.deepEqual(await open(submitted.id), [{ ability: "dex", amount: -1, reason: "Cursed ring", added_by: "u-jay" }]);
   assert.equal(await audits(submitted.id, "character.temporary_added"), auditBase.jay + 1);
   await shot(jay, "temporary-changes-jay");

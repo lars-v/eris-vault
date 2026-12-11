@@ -55,7 +55,8 @@ const shot = async (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.
 
 const start = k.xp;
 try {
-  await page.goto(`${BASE}/characters/${k.id}`);
+  // The sheet keeps XP behind its Levels tab (src/lib/sheet-tabs.ts); ?tab=levels opens the sheet on it.
+  await page.goto(`${BASE}/characters/${k.id}?tab=levels`);
   const earned = page.getByLabel("XP earned");
   const total = page.getByLabel("Total XP");
   await earned.waitFor();

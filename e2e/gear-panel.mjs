@@ -86,7 +86,9 @@ const as = async (token, viewport) => {
 };
 const errors = [];
 const shot = async (page, name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png` });
-const gearOf = (page) => page.locator("section").filter({ has: page.getByRole("heading", { name: /^Gear ·/ }) }).first();
+// The sheet keeps gear behind its "Gear and coins" tab (src/lib/sheet-tabs.ts); ?tab=gear opens the sheet on it.
+const SHEET = `${BASE}/characters/${c.id}?tab=gear`;
+const gearOf =(page) => page.locator("section").filter({ has: page.getByRole("heading", { name: /^Gear ·/ }) }).first();
 /** Waits until a database check holds: server actions finish after the click returns. */
 async function until(check, what) {
   for (let i = 0; i < 50; i++) {
@@ -117,7 +119,7 @@ try {
     asked.push(d.message());
     return answer ? d.accept() : d.dismiss();
   });
-  await page.goto(`${BASE}/characters/${c.id}`);
+  await page.goto(SHEET);
   const gear = gearOf(page);
 
   // 1. Read mode: groups with their units.
@@ -213,7 +215,7 @@ try {
   const jay = await as("tok-jay");
   const jayAsked = [];
   jay.on("dialog", (d) => (jayAsked.push(d.message()), d.accept()));
-  await jay.goto(`${BASE}/characters/${c.id}`);
+  await jay.goto(SHEET);
   const jgear = gearOf(jay);
   await jgear.getByRole("button", { name: "Edit gear" }).click();
   const magic = jgear.getByRole("switch", { name: "E2E Stack is magic" });
@@ -230,7 +232,7 @@ try {
 
   // 8. On a phone each edit row fits the width and the dialog fills the screen.
   const phone = await as("tok-pat", { width: 390, height: 844 });
-  await phone.goto(`${BASE}/characters/${c.id}`);
+  await phone.goto(SHEET);
   const pgear = gearOf(phone);
   await pgear.getByRole("button", { name: "Edit gear" }).click();
   const wide = await pgear.evaluate((el) => [...el.querySelectorAll("li")].filter((n) => n.scrollWidth > n.clientWidth + 1).length);
