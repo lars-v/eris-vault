@@ -71,10 +71,12 @@ function groupUnits(g: GearGroup<GearItem>) {
 }
 
 /**
- * The Gear panel on the character sheet. Everyone sees the list, grouped into
- * weapons, armor and gear. The player who owns the character, Jay and admins
- * get an Edit button (can.editGear): adding sits at the top, and each item
- * gets its quantity and a remove button on its own row.
+ * The Gear panel on the character sheet, a full-width row. Everyone sees the
+ * list, grouped into weapons, armor and gear; the groups flow into two or
+ * three columns as the screen widens, each column about as wide as a phone.
+ * The player who owns the character, Jay and admins get an Edit button
+ * (can.editGear): adding sits at the top, and each item gets its quantity and
+ * a remove button on its own row.
  */
 export function GearPanel({
   id,
@@ -116,22 +118,25 @@ export function GearPanel({
       {items.length === 0 ? (
         <p className="text-sm text-muted">Nothing carried.</p>
       ) : (
-        groups.map((g) => (
-          <section key={g.key} aria-labelledby={`gear-${g.key}-${id}`} className="flex flex-col">
-            <h3
-              id={`gear-${g.key}-${id}`}
-              className="flex items-baseline justify-between gap-3 border-b border-rule pb-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-subtle"
-            >
-              <span>{g.title}</span>
-              <span className="font-normal normal-case tracking-normal">{groupUnits(g)}</span>
-            </h3>
-            <ul className="flex flex-col divide-y divide-rule">
-              {g.items.map((i) =>
-                editing ? <EditRow key={i.id} characterId={id} item={i} staff={staff} /> : <ViewRow key={i.id} item={i} />,
-              )}
-            </ul>
-          </section>
-        ))
+        // Newspaper columns: a long group carries on in the next column; a row or a heading never splits.
+        <div className="gap-x-10 md:columns-2 xl:columns-3">
+          {groups.map((g) => (
+            <section key={g.key} aria-labelledby={`gear-${g.key}-${id}`} className="mt-4 first:mt-0">
+              <h3
+                id={`gear-${g.key}-${id}`}
+                className="flex break-inside-avoid break-after-avoid items-baseline justify-between gap-3 border-b border-rule pb-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-subtle"
+              >
+                <span>{g.title}</span>
+                <span className="font-normal normal-case tracking-normal">{groupUnits(g)}</span>
+              </h3>
+              <ul className="divide-y divide-rule">
+                {g.items.map((i) =>
+                  editing ? <EditRow key={i.id} characterId={id} item={i} staff={staff} /> : <ViewRow key={i.id} item={i} />,
+                )}
+              </ul>
+            </section>
+          ))}
+        </div>
       )}
     </Panel>
   );
@@ -152,7 +157,7 @@ function ItemMeta({ item }: { item: GearItem }) {
 
 function ViewRow({ item }: { item: GearItem }) {
   return (
-    <li className="flex items-center justify-between gap-3 py-2 text-[15px]">
+    <li className="flex break-inside-avoid items-center justify-between gap-3 py-2 text-[15px]">
       <span className="flex min-w-0 flex-col">
         <span>
           {item.quantity > 1 && <span className="font-mono text-muted">{item.quantity} × </span>}
@@ -215,7 +220,7 @@ function EditRow({ characterId, item, staff }: { characterId: string; item: Gear
     .join(" ");
 
   return (
-    <li className="flex flex-col gap-2 py-2.5">
+    <li className="flex break-inside-avoid flex-col gap-2 py-2.5">
       <div className="flex items-center gap-2">
         <span className="flex min-w-0 flex-1 flex-col text-[15px]">
           <span className="break-words">{item.name}</span>
@@ -442,7 +447,7 @@ function AddOther({ id, staff }: { id: string; staff: boolean }) {
   }
 
   return (
-    <form onSubmit={submitWith(action)} className="flex flex-col gap-2 rounded-xl border border-line p-3">
+    <form onSubmit={submitWith(action)} className="flex max-w-xl flex-col gap-2 rounded-xl border border-line p-3">
       <input type="hidden" name="id" value={id} />
       <span className="text-sm font-semibold">Something not on the price list</span>
       <input

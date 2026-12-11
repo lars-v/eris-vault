@@ -223,7 +223,6 @@ export default async function CharacterPage({
             />
             <CoinsPanel id={c.id} gp={c.coinsGp} sp={c.coinsSp} cp={c.coinsCp} canEdit={canPlay} />
             <EncumbrancePanel items={c.items} />
-            <GearPanel id={c.id} items={gearItems} catalog={gearCatalog} canEdit={can.editGear(viewer, c)} staff={staff} />
           </div>
 
           {active && (
@@ -282,6 +281,9 @@ export default async function CharacterPage({
             </div>
           )}
         </div>
+
+        {/* Gear takes the full width: its groups flow into columns on wider screens. */}
+        <GearPanel id={c.id} items={gearItems} catalog={gearCatalog} canEdit={can.editGear(viewer, c)} staff={staff} />
 
         {showMinions && (
           <MinionsPanel
