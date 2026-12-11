@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
-import { and, eq, isNotNull, isNull, max } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, max, or } from "drizzle-orm";
 import { db } from "@/db";
 import {
   characterClasses,
@@ -28,6 +28,7 @@ import { checkXpSplit, classRecordsFor, keepsEveryClass, switchProblem } from "@
 import { neutralClericBlocked } from "@/lib/rules/levelup";
 import { playStateOpen } from "@/lib/rules/overrides";
 import { catalogItem, checkKit, kindFor, randomKitKeys } from "@/lib/rules/equipment";
+import { isKitClass, kitRows } from "@/lib/rules/class-kits";
 import { changeProblem, isRolledChoice, isStartingChoice, planStartingItem, ROLLED_CHOICE_SHUT, ROLLED_CHOICES_OPEN, wieldersFor } from "@/lib/rules/starting-items";
 import { rollMiscMagic, rollScroll } from "@/lib/rules/starting-rolls";
 import { planDrain } from "@/lib/rules/drain";
@@ -58,7 +59,7 @@ async function recordRoll(tx: Tx, viewer: CurrentUser, characterId: string, purp
   return row.id;
 }
 
-type WizardStep = "abilities" | "identity" | "hp" | "gold" | "reroll" | "kit" | "random-kit" | "remove-item" | "magic-item" | "submit";
+type WizardStep = "abilities" | "identity" | "hp" | "gold" | "reroll" | "kit" | "random-kit" | "class-kit" | "remove-item" | "magic-item" | "submit";
 
 /**
  * Locks the character row and checks the viewer may change its core stats.
@@ -409,9 +410,26 @@ async function setKitImpl(formData: FormData) {
 }
 
 /**
+ * Takes off the gear a whole kit replaces: price-list items that aren't magic,
+ * and the off-list lines a class kit added (`inventory.class_kit`). Magic items,
+ * the starting item and anything Jay added stay.
+ */
+async function clearKit(tx: Tx, id: string) {
+  await tx
+    .delete(inventory)
+    .where(
+      and(
+        eq(inventory.characterId, id),
+        eq(inventory.isMagic, false),
+        or(isNotNull(inventory.catalogKey), isNotNull(inventory.classKit)),
+      ),
+    );
+}
+
+/**
  * Replaces the kit with a random basic kit that fits the class (see randomKitKeys).
- * Like setKit it swaps only price-list items that aren't magic, so anything Jay
- * added or marked stays. Not a roll: it isn't logged.
+ * It swaps the price-list items that aren't magic and a class kit's lines
+ * (clearKit), so anything Jay added or marked stays. Not a roll: it isn't logged.
  */
 async function randomKitImpl(formData: FormData) {
   const viewer = await requireUser();
@@ -421,9 +439,7 @@ async function randomKitImpl(formData: FormData) {
     const cls = await activeClass(tx, id);
     if (!cls) throw new Error("Choose a class first, so the kit fits it.");
     const keys = randomKitKeys({ cls, race: c.race, int: c.int });
-    await tx
-      .delete(inventory)
-      .where(and(eq(inventory.characterId, id), isNotNull(inventory.catalogKey), eq(inventory.isMagic, false)));
+    await clearKit(tx, id);
     await tx.insert(inventory).values(
       keys.map((key) => {
         const item = catalogItem(key)!;
@@ -438,6 +454,28 @@ async function randomKitImpl(formData: FormData) {
         };
       }),
     );
+  });
+  refresh(id);
+}
+
+/**
+ * Replaces the kit with Jay's kit for one of the character's classes
+ * (src/lib/rules/class-kits.ts; an elf may take the kit of either class).
+ * Like Random basic kit it swaps the price-list items and an earlier class
+ * kit's lines (clearKit). Free, like any starting kit (ruling starting-gold).
+ * Not a roll: it isn't logged.
+ */
+async function takeClassKitImpl(formData: FormData) {
+  const viewer = await requireUser();
+  const id = str(formData, "id");
+  const kit = str(formData, "kit");
+  await db.transaction(async (tx) => {
+    await lockEditable(tx, viewer, id, "class-kit");
+    const classes = await tx.select({ cls: characterClasses.class }).from(characterClasses).where(eq(characterClasses.characterId, id));
+    if (classes.length === 0) throw new Error("Choose a class first, so the kit fits it.");
+    if (!isKitClass(kit) || !classes.some((k) => k.cls === kit)) throw new Error("Take the kit of the character's own class.");
+    await clearKit(tx, id);
+    await tx.insert(inventory).values(kitRows(kit).map((row) => ({ characterId: id, ...row, location: "carried" as const })));
   });
   refresh(id);
 }
@@ -588,6 +626,10 @@ export async function setKit(formData: FormData) {
 
 export async function randomKit(formData: FormData) {
   return guard(formData, randomKitImpl);
+}
+
+export async function takeClassKit(formData: FormData) {
+  return guard(formData, takeClassKitImpl);
 }
 
 export async function removeItem(formData: FormData) {

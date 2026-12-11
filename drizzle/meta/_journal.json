@@ -169,6 +169,13 @@
       "when": 1796096165565,
       "tag": "0023_temporary_scores_decided",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796950530683,
+      "tag": "0024_class_kits",
+      "breakpoints": true
     }
   ]
 }

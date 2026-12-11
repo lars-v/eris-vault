@@ -222,6 +222,9 @@ export const inventory = pgTable("inventory", {
   // The staff or wand that stores spells (WW p. 7). True on at most one item per
   // character; null or false otherwise.
   isSpellFocus: boolean("is_spell_focus"),
+  // The class kit (src/lib/rules/class-kits.ts) that added the row, so taking a
+  // kit again replaces its lines that aren't on the price list. Null otherwise.
+  classKit: text("class_kit").$type<CharacterClass>(),
 }, (t) => [uniqueIndex("inventory_one_spell_focus").on(t.characterId).where(sql`${t.isSpellFocus}`)]);
 
 export type RollPurpose = "abilities" | "hp" | "gold" | "level-hp" | "dark-sight" | "magic-item" | "play";

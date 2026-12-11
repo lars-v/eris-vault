@@ -16,6 +16,7 @@ import { keepsEveryClass } from "@/lib/rules/elf";
 import { HIT_DIE_ADJUST } from "@/lib/rules/dice";
 import { bandFor, carriedUnits, unknownUnitItems } from "@/lib/rules/encumbrance";
 import { CATALOG, classAllows, EQUIPMENT_SOURCE, KIT_MAX_QUANTITY } from "@/lib/rules/equipment";
+import { CLASS_KITS, CLASS_KITS_SOURCE } from "@/lib/rules/class-kits";
 import {
   ROLLED_CHOICE_SHUT,
   ROLLED_CHOICES_OPEN,
@@ -38,6 +39,7 @@ import {
   saveIdentity,
   submitCharacter,
   spendRollGrant,
+  takeClassKit,
 } from "../../actions";
 import { AbilityAssign, IdentityForm, SubmitButton } from "./forms";
 import { KitPicker, type KitRow } from "./kit";
@@ -131,6 +133,8 @@ export default async function BuildPage({
         return { key: i.key, name: i.name, category: i.category, cost: i.cost, costGp: i.costGp, enc: i.enc, why: allowed.ok ? null : allowed.why };
       })
     : [];
+  // Jay's class kits, one for each class the character has (an elf has two).
+  const kitClasses = (Object.keys(CLASS_KITS) as CharacterClass[]).filter((k) => c.classes.some((x) => x.class === k));
   const raceClasses = Object.fromEntries(RACES.map((r) => [r, classesFor(r)])) as Record<Race, CharacterClass[]>;
 
   // Assignment already saved: map each ability back to the set index it came from.
@@ -325,6 +329,15 @@ export default async function BuildPage({
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center gap-3">
                 <KitPicker id={id} rows={kitRows} initial={kitQty} otherUnits={otherUnits} max={KIT_MAX_QUANTITY} />
+                {kitClasses.map((k) => (
+                  <form key={k} action={takeClassKit}>
+                    <input type="hidden" name="id" value={id} />
+                    <input type="hidden" name="kit" value={k} />
+                    <SubmitButton tone="plain" pendingText="Packing…">
+                      {CLASS_NAMES[k]} kit
+                    </SubmitButton>
+                  </form>
+                ))}
                 <form action={randomKit}>
                   <input type="hidden" name="id" value={id} />
                   <SubmitButton tone="plain" pendingText="Packing…">
@@ -333,9 +346,35 @@ export default async function BuildPage({
                 </form>
               </div>
               <span className="text-xs text-subtle">
-                Random basic kit replaces the price-list items with a weapon and armor your class may use, its tools, and 4
-                to 6 pieces of gear. Magic items and items Jay added stay. Clerics get a non-edged weapon (Jay&apos;s ruling). Not a roll, so it isn&apos;t logged.
+                A class kit is Jay&apos;s ready-made kit for the class ({CLASS_KITS_SOURCE}). Random basic kit packs a weapon
+                and armor your class may use, its tools, and 4 to 6 pieces of gear; clerics get a non-edged weapon
+                (Jay&apos;s ruling). Either one replaces the price-list items and any kit taken before. Magic items and items
+                Jay added stay. Neither is a roll, so neither is logged.
               </span>
+              {kitClasses.map((k) => {
+                const lines = CLASS_KITS[k];
+                return (
+                  <details key={k} className="text-sm">
+                    <summary className="min-h-8 cursor-pointer text-sm text-muted hover:text-soft">
+                      What&apos;s in the {CLASS_NAMES[k]} kit
+                    </summary>
+                    <ul className="mt-1 grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                      {lines.map((line) => (
+                        <li key={line.as}>
+                          {line.as}
+                          {"offList" in line && <span className="text-amber"> *</span>}
+                        </li>
+                      ))}
+                    </ul>
+                    {lines.some((line) => "offList" in line) && (
+                      <p className="mt-2 text-xs text-subtle">
+                        * Not one item on the price list (WW p. 17). It goes on your gear list as written, with its weight
+                        unknown, until Jay says which item it is.
+                      </p>
+                    )}
+                  </details>
+                );
+              })}
             </div>
           ) : (
             <p className="text-sm text-subtle">Choose a class first, so class limits can be checked.</p>

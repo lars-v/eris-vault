@@ -20,7 +20,7 @@ export default async function NewCharacterPage() {
             <li>Choose race, class, alignment and a name.</li>
             <li>Roll hit points: 1d6 adjusted by class and Constitution, at least 3.</li>
             <li>Roll starting gold: 3d6 × 10.</li>
-            <li>Pick a starting kit from the price list, then send the character to Jay.</li>
+            <li>Pick a starting kit from the price list, or take Jay&apos;s kit for your class, then send the character to Jay.</li>
           </ol>
           <p className="text-sm text-muted">
             Each character gets one set of ability rolls. Every roll is public in the roll log, and only Jay or the admin

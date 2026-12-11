@@ -254,6 +254,18 @@ export const RULING_EXAMPLES: Record<string, RulingExample[]> = {
       basis: "Men & Magic p. 18",
     },
   ],
+  "class-kit-lines": [
+    { answer: "Leave them as written, weight unknown. Jay changes them by hand when approving a character.", basis: NOW },
+    {
+      answer:
+        "Hemp rope. One score of bolts and one score of iron sling stones (20 each). A wooden holy symbol. A short sword. Paper, reeds & ink is parchment and ink. Incense, glue and surgical tools stay off the price list: surgical tools 2 units, as on the sheet, the others 0.",
+      basis: "The numbers on Jay's sheet: Sword (1) weighs what a short sword does (WW p. 18)",
+    },
+    {
+      answer:
+        "Hemp rope. Two scores of bolts and two scores of iron sling stones (40 each). A silver holy symbol. A long sword. Paper, reeds & ink is parchment and ink. Incense, glue and surgical tools stay off the price list, 1 unit each.",
+    },
+  ],
   "monster-xp-hit-dice": [
     { answer: "Plusses count only from 1 to 8 hit dice, as printed. For a minus, Jay picks the row each time.", basis: NOW },
     { answer: "A plus adds 25 XP at any number of hit dice. A minus takes 25 XP off, so a 1-1 goblin is worth 75." },
