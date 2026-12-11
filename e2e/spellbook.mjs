@@ -117,7 +117,8 @@ try {
   const samBook = spellsPanel(sam).getByRole("region", { name: "Spellbook" });
   await samBook.getByRole("heading", { name: "Spellbook · 1 spell" }).waitFor();
   await samBook.getByText("Charm Person").waitFor();
-  assert.equal(await samBook.getByRole("button").count(), 0, "a non-owner player sees no spellbook buttons");
+  // Spell names are buttons that open the spell text (spell-text.mjs); nothing else is.
+  assert.equal(await samBook.locator('button:not([aria-haspopup="dialog"])').count(), 0, "a non-owner player sees no spellbook buttons");
   console.log("ok: a non-owner player sees the book read-only");
 
   // Player changes aren't audited; Jay's are.

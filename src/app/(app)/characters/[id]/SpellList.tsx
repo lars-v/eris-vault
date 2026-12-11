@@ -14,7 +14,7 @@ export const chip = "rounded-full border px-2.5 py-0.5 text-sm";
 export function SpellList({ title, levels }: { title: string; levels: SpellListLevel[] }) {
   const total = levels.reduce((n, l) => n + l.spells.length, 0);
   return (
-    <details className="border-t border-rule pt-3">
+    <details>
       <summary className="cursor-pointer text-sm font-semibold">
         {title} · {total}
       </summary>

@@ -77,7 +77,8 @@ try {
   await sam.goto(`${BASE}/characters/${c.id}`);
   const samCard = sam.locator("section", { has: sam.getByRole("heading", { name: "Spell staff" }) });
   await samCard.getByTestId("staff-slot-1").getByText("Sleep", { exact: true }).waitFor();
-  assert.equal(await samCard.getByRole("button").count(), 0, "a non-owner player sees no buttons on the card");
+  // The stored spell's name is a button that opens its text (spell-text.mjs); nothing else is.
+  assert.equal(await samCard.locator('button:not([aria-haspopup="dialog"])').count(), 0, "a non-owner player sees no buttons on the card");
   console.log("ok: a non-owner player sees the card read-only");
 
   await pat.goto(`${BASE}/characters/${c.id}`);

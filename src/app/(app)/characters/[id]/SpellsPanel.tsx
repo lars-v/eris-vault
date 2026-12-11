@@ -68,6 +68,10 @@ export function SpellsPanel({
   }));
   const anyReversed = cls === "cleric" && spellsFor(cls).some((s) => castsReversed(s, alignment));
 
+  const prepares = castable.length > 0;
+
+  // A full-width row of the sheet: on a wide screen the notes read in two columns, so lines
+  // stay a readable length, and the prepared spells sit beside the spellbook or the list.
   return (
     <Panel title="Spells" aside="Woundwort's Warren pp. 5, 7-8, 25-29">
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -82,31 +86,33 @@ export function SpellsPanel({
           ))
         )}
       </div>
-      <p className="text-sm text-muted">
-        {mu
-          ? "A magic-user prepares spells from their spellbook, and can add or remove spells at any time (table ruling, 25 Nov 2026). Spells per day still follow WW p. 7."
-          : "Every cleric has every spell on the cleric list (table ruling, 16 Nov 2026). Spells per day still follow WW pp. 5 and 8."}
-      </p>
-      <p className="text-sm text-muted">Tap a spell name to read it in WW (pp. 30-54).</p>
-      <p className="text-sm text-muted">
-        * A Greyhawk spell: &quot;optionally available from Supplement I: Greyhawk&quot; (WW pp. 28-29). For now they are on the lists like any other
-        spell, until Jay rules (greyhawk-spells).
-      </p>
-      {anyReversed && (
+      <div className="gap-x-10 lg:columns-2 [&>p]:mb-3 [&>p]:break-inside-avoid [&>p:last-child]:mb-0">
         <p className="text-sm text-muted">
-          Reversed: &quot;Chaotic Clerics will only be able to cast the reversed version of this spell&quot; (WW p. 29). Tap the spell to read its reverse.
+          {mu
+            ? "A magic-user prepares spells from their spellbook, and can add or remove spells at any time (table ruling, 25 Nov 2026). Spells per day still follow WW p. 7."
+            : "Every cleric has every spell on the cleric list (table ruling, 16 Nov 2026). Spells per day still follow WW pp. 5 and 8."}
         </p>
-      )}
-      {cls === "cleric" && level === 1 && (
+        <p className="text-sm text-muted">Tap a spell name to read it in WW (pp. 30-54).</p>
         <p className="text-sm text-muted">
-          {castable.length === 0
-            ? "A 1st-level cleric casts no spells unless Wisdom is 15 or more (WW p. 25)."
-            : "With Wisdom 15 or more, a 1st-level cleric has one spell, and the player picks it (WW p. 25; Jay's ruling)."}
+          * A Greyhawk spell: &quot;optionally available from Supplement I: Greyhawk&quot; (WW pp. 28-29). For now they are on the lists like any other
+          spell, until Jay rules (greyhawk-spells).
         </p>
-      )}
-      {cls === "cleric" && wis !== null && abilityModifier(wis) < 0 && (
-        <p className="text-sm text-muted">A low Wisdom never takes spells away (Jay&apos;s ruling).</p>
-      )}
+        {anyReversed && (
+          <p className="text-sm text-muted">
+            Reversed: &quot;Chaotic Clerics will only be able to cast the reversed version of this spell&quot; (WW p. 29). Tap the spell to read its reverse.
+          </p>
+        )}
+        {cls === "cleric" && level === 1 && (
+          <p className="text-sm text-muted">
+            {castable.length === 0
+              ? "A 1st-level cleric casts no spells unless Wisdom is 15 or more (WW p. 25)."
+              : "With Wisdom 15 or more, a 1st-level cleric has one spell, and the player picks it (WW p. 25; Jay's ruling)."}
+          </p>
+        )}
+        {cls === "cleric" && wis !== null && abilityModifier(wis) < 0 && (
+          <p className="text-sm text-muted">A low Wisdom never takes spells away (Jay&apos;s ruling).</p>
+        )}
+      </div>
 
       {problem && prepared.length > 0 && (
         <p className="rounded-xl border border-amber-edge bg-amber-wash px-3 py-2 text-sm text-amber">Saved spells no longer fit: {problem} Prepare again.</p>
@@ -118,13 +124,16 @@ export function SpellsPanel({
         </p>
       )}
 
-      {castable.length > 0 && <PreparedSpells id={id} levels={prepareLevels} canEdit={canPrepare} />}
-
-      {mu ? (
-        <Spellbook id={id} levels={listLevels} book={known.map((s) => s.key)} canEdit={canPrepare} />
-      ) : (
-        <SpellList title="Cleric spells" levels={listLevels} />
-      )}
+      <div className={prepares ? "grid gap-y-3 lg:grid-cols-2 lg:gap-x-8" : ""}>
+        {prepares && <PreparedSpells id={id} levels={prepareLevels} canEdit={canPrepare} />}
+        <div className={`min-w-0 border-t border-rule pt-3 ${prepares ? "lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0" : ""}`}>
+          {mu ? (
+            <Spellbook id={id} levels={listLevels} book={known.map((s) => s.key)} canEdit={canPrepare} />
+          ) : (
+            <SpellList title="Cleric spells" levels={listLevels} />
+          )}
+        </div>
+      </div>
     </Panel>
   );
 }

@@ -62,61 +62,68 @@ export function SpellStaffPanel({
     .map((i) => ({ id: i.id, name: i.name }));
   const RulingNoteFor = (key: string) => <RulingNote ruling={key} rulings={rulings} staff={staff} />;
 
+  // A full-width row of the sheet: on a wide screen the staff and its notes sit beside the slots.
   return (
     <Panel title="Spell staff" aside={STAFF_SOURCE}>
-      <p className="text-sm text-muted">
-        {capacity === 0
-          ? `Intelligence ${int ?? "unknown"} gives no bonus, so no spells can be stored now.`
-          : `Intelligence ${int} stores ${capacity === 1 ? "one 1st-level spell" : "two 1st-level spells"}. A stored spell can be released at any time; then it must be cast on the staff again.`}
-      </p>
-      {isElf && (
-        <p className="text-xs text-subtle">
-          Elves follow the same Intelligence rule. {RulingNoteFor("elf-wand-int")}
-        </p>
-      )}
+      <div className={slots.length > 0 ? "grid gap-x-8 gap-y-3 lg:grid-cols-2" : "flex flex-col gap-3"}>
+        <div className="flex min-w-0 flex-col gap-3">
+          <p className="text-sm text-muted">
+            {capacity === 0
+              ? `Intelligence ${int ?? "unknown"} gives no bonus, so no spells can be stored now.`
+              : `Intelligence ${int} stores ${capacity === 1 ? "one 1st-level spell" : "two 1st-level spells"}. A stored spell can be released at any time; then it must be cast on the staff again.`}
+          </p>
+          {isElf && (
+            <p className="text-xs text-subtle">
+              Elves follow the same Intelligence rule. {RulingNoteFor("elf-wand-int")}
+            </p>
+          )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm">
-          <span className="text-muted">Staff or wand: </span>
-          {focus ? <span className="font-semibold">{focus.name}</span> : <span className="text-subtle">none set</span>}
-        </span>
-        {canFocus && capacity > 0 && (focusOptions.length > 0 || focus) && <FocusPicker id={id} current={focus?.id ?? null} options={focusOptions} />}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm">
+              <span className="text-muted">Staff or wand: </span>
+              {focus ? <span className="font-semibold">{focus.name}</span> : <span className="text-subtle">none set</span>}
+            </span>
+            {canFocus && capacity > 0 && (focusOptions.length > 0 || focus) && <FocusPicker id={id} current={focus?.id ?? null} options={focusOptions} />}
+          </div>
+          {canFocus && capacity > 0 && !focus && focusOptions.length === 0 && (
+            <p className="text-sm text-subtle">
+              Add a staff from the price list in Gear{staff ? ", or add the wand or found staff as an item," : ""} to set it as the spell focus.
+              {!staff && " A wand or a found staff is added by Jay."}
+            </p>
+          )}
+
+          {warnings.length > 0 && (
+            <ul className="flex flex-col gap-2">
+              {warnings.map((w, i) => (
+                <li key={i} className="rounded-xl border border-amber-edge bg-amber-wash px-3 py-2 text-sm text-amber">
+                  {w.text}
+                  {w.ruling && RulingNoteFor(w.ruling)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {slots.length > 0 && (
+          <div className="flex min-w-0 flex-col gap-3">
+            <StaffSlots
+              id={id}
+              slots={slots}
+              spells={staffSpells(spellbook).map((s) => ({ key: s.key, name: s.name }))}
+              canUse={canUse}
+              canVoid={canVoid}
+              hasFocus={focus !== null}
+            />
+            {slots.some((s) => s.spellName) && (
+              <p className="text-xs text-subtle">
+                A stored spell stays until it is used, through any amount of rest. If the staff or wand is broken, stolen or dropped, its
+                spells are lost; removing it from Gear voids them. {RulingNoteFor("staff-carry-over-rest")}
+                {RulingNoteFor("staff-loss")}
+              </p>
+            )}
+          </div>
+        )}
       </div>
-      {canFocus && capacity > 0 && !focus && focusOptions.length === 0 && (
-        <p className="text-sm text-subtle">
-          Add a staff from the price list in Gear{staff ? ", or add the wand or found staff as an item," : ""} to set it as the spell focus.
-          {!staff && " A wand or a found staff is added by Jay."}
-        </p>
-      )}
-
-      {warnings.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {warnings.map((w, i) => (
-            <li key={i} className="rounded-xl border border-amber-edge bg-amber-wash px-3 py-2 text-sm text-amber">
-              {w.text}
-              {w.ruling && RulingNoteFor(w.ruling)}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {slots.length > 0 && (
-        <StaffSlots
-          id={id}
-          slots={slots}
-          spells={staffSpells(spellbook).map((s) => ({ key: s.key, name: s.name }))}
-          canUse={canUse}
-          canVoid={canVoid}
-          hasFocus={focus !== null}
-        />
-      )}
-      {slots.some((s) => s.spellName) && (
-        <p className="text-xs text-subtle">
-          A stored spell stays until it is used, through any amount of rest. If the staff or wand is broken, stolen or dropped, its
-          spells are lost; removing it from Gear voids them. {RulingNoteFor("staff-carry-over-rest")}
-          {RulingNoteFor("staff-loss")}
-        </p>
-      )}
 
       {events.length > 0 && (
         <details className="border-t border-rule pt-3">

@@ -50,7 +50,7 @@ export function Spellbook({
   }
 
   return (
-    <section aria-label="Spellbook" className="flex flex-col gap-3 border-t border-rule pt-3">
+    <section aria-label="Spellbook" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">
           Spellbook · {count} {count === 1 ? "spell" : "spells"}

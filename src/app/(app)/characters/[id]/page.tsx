@@ -248,37 +248,43 @@ export default async function CharacterPage({
                 classes={c.classes}
                 weapons={weapons}
               />
-              {lvl && castsSpells(active.class) && (
-                <SpellsPanel
-                  id={c.id}
-                  cls={active.class}
-                  level={lvl.level}
-                  wis={b.wis}
-                  prepared={c.spellsPrepared}
-                  canPrepare={can.editSpells(viewer, c)}
-                  spellbook={c.spellbook}
-                  alignment={c.alignment}
-                />
-              )}
-              {showStaff && (
-                <SpellStaffPanel
-                  id={c.id}
-                  capacity={staffCap}
-                  int={b.int}
-                  isElf={c.race === "elf"}
-                  items={c.items}
-                  events={c.staffEvents}
-                  spellbook={c.spellbook}
-                  rulings={staffRulings}
-                  canUse={can.useSpellStaff(viewer, c) && playStateOpen(c.status, staff)}
-                  canVoid={can.voidStoredSpell(viewer)}
-                  canFocus={can.editGear(viewer, c)}
-                  staff={staff}
-                />
-              )}
             </div>
           )}
         </div>
+
+        {/* Spells across the full width: the day's spells beside the spellbook or list, then the spell staff. */}
+        {active && ((lvl && castsSpells(active.class)) || showStaff) && (
+          <div className="flex flex-col gap-5">
+            {lvl && castsSpells(active.class) && (
+              <SpellsPanel
+                id={c.id}
+                cls={active.class}
+                level={lvl.level}
+                wis={b.wis}
+                prepared={c.spellsPrepared}
+                canPrepare={can.editSpells(viewer, c)}
+                spellbook={c.spellbook}
+                alignment={c.alignment}
+              />
+            )}
+            {showStaff && (
+              <SpellStaffPanel
+                id={c.id}
+                capacity={staffCap}
+                int={b.int}
+                isElf={c.race === "elf"}
+                items={c.items}
+                events={c.staffEvents}
+                spellbook={c.spellbook}
+                rulings={staffRulings}
+                canUse={can.useSpellStaff(viewer, c) && playStateOpen(c.status, staff)}
+                canVoid={can.voidStoredSpell(viewer)}
+                canFocus={can.editGear(viewer, c)}
+                staff={staff}
+              />
+            )}
+          </div>
+        )}
 
         {/* What the character carries, across the full width: coins and the weight carried side by side, then the gear, whose groups flow into columns. */}
         <div className="grid gap-5 md:grid-cols-2">
