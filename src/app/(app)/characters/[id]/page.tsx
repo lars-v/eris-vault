@@ -221,8 +221,6 @@ export default async function CharacterPage({
               rulings={elfRulings}
               staff={staff}
             />
-            <CoinsPanel id={c.id} gp={c.coinsGp} sp={c.coinsSp} cp={c.coinsCp} canEdit={canPlay} />
-            <EncumbrancePanel items={c.items} />
           </div>
 
           {active && (
@@ -282,8 +280,14 @@ export default async function CharacterPage({
           )}
         </div>
 
-        {/* Gear takes the full width: its groups flow into columns on wider screens. */}
-        <GearPanel id={c.id} items={gearItems} catalog={gearCatalog} canEdit={can.editGear(viewer, c)} staff={staff} />
+        {/* What the character carries, across the full width: coins and the weight carried side by side, then the gear, whose groups flow into columns. */}
+        <div className="grid gap-5 md:grid-cols-2">
+          <CoinsPanel id={c.id} gp={c.coinsGp} sp={c.coinsSp} cp={c.coinsCp} canEdit={canPlay} />
+          <EncumbrancePanel items={c.items} />
+          <div className="min-w-0 md:col-span-2">
+            <GearPanel id={c.id} items={gearItems} catalog={gearCatalog} canEdit={can.editGear(viewer, c)} staff={staff} />
+          </div>
+        </div>
 
         {showMinions && (
           <MinionsPanel
