@@ -63,12 +63,13 @@ async function findItem(tx: Tx, id: string, itemId: string) {
   return item;
 }
 
-const snapshot = (i: Pick<Item, "name" | "quantity" | "encUnits" | "catalogKey" | "isMagic">) => ({
+const snapshot = (i: Pick<Item, "name" | "quantity" | "encUnits" | "catalogKey" | "isMagic" | "location">) => ({
   name: i.name,
   quantity: i.quantity,
   encUnits: i.encUnits,
   catalogKey: i.catalogKey,
   isMagic: i.isMagic,
+  location: i.location,
 });
 
 /** Every GM and admin action is audited; a player's changes to their own gear are not. */
@@ -220,6 +221,28 @@ async function setItemMagicImpl(formData: FormData) {
 }
 
 /**
+ * Carries an item again or sets it down (`carried` = "on" or "off"). Only
+ * carried items count toward encumbrance (WW p. 16). One set down is
+ * "stashed"; one on the mount comes back as carried.
+ */
+async function setItemCarriedImpl(formData: FormData) {
+  const viewer = await requireUser();
+  const id = str(formData, "id");
+  const carried = str(formData, "carried");
+  if (carried !== "on" && carried !== "off") throw new Error("Choose carried or not carried.");
+  const result = await db.transaction(async (tx) => {
+    await lockForGear(tx, viewer, id);
+    const item = await findItem(tx, id, str(formData, "itemId"));
+    if ((item.location === "carried") === (carried === "on")) return null;
+    const location = carried === "on" ? ("carried" as const) : ("stashed" as const);
+    await tx.update(inventory).set({ location }).where(eq(inventory.id, item.id));
+    return { before: snapshot(item), after: snapshot({ ...item, location }) };
+  });
+  if (result) await audit(viewer, "gear.location", id, result.before, result.after);
+  done(id);
+}
+
+/**
  * Jay's ruling "staff-loss" (17 Nov 2026): spells stored in a staff or wand
  * are lost with it. When the item leaves the character's gear, each slot it
  * held is voided (an insert-only event, audited like any void).
@@ -272,6 +295,10 @@ export async function setItemQuantity(_prev: GearResult, formData: FormData): Pr
 
 export async function setItemMagic(_prev: GearResult, formData: FormData): Promise<GearResult> {
   return guard(formData, setItemMagicImpl);
+}
+
+export async function setItemCarried(_prev: GearResult, formData: FormData): Promise<GearResult> {
+  return guard(formData, setItemCarriedImpl);
 }
 
 export async function deleteItem(_prev: GearResult, formData: FormData): Promise<GearResult> {

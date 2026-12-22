@@ -2,7 +2,7 @@
 // (src/app/(app)/characters/[id]/GearPanel.tsx): the list grouped into
 // weapons, armor and gear with each group's units, the Add gear dialog that
 // adds several price-list items at once, the other-item form, the quantity
-// stepper, remove (asking first for magic items and the spell focus), and
+// stepper, the Carried switch, remove (asking first for magic items and the spell focus), and
 // Jay's Magic switch. Also opens the wizard's Choose gear dialog, which shares
 // the price list. Not part of `npm test`.
 //
@@ -36,7 +36,7 @@ const [c] = process.env.GEAR
 assert.ok(c, "No submitted or approved character owned by u-pat");
 
 // Price-list items the character doesn't carry yet (WW p. 17), so adding them is predictable.
-const before = await sql`select id, quantity, is_magic, catalog_key, is_spell_focus from inventory where character_id = ${c.id}`;
+const before = await sql`select id, quantity, is_magic, location, catalog_key, is_spell_focus from inventory where character_id = ${c.id}`;
 const held = new Set(before.map((i) => i.catalog_key));
 const CATALOG_NAMES = {
   "rope-silk": "Rope, silk (50 ft)",
@@ -207,7 +207,24 @@ try {
     await gear.getByRole("button", { name: "Remove E2E Focus" }).click();
     await gear.getByRole("button", { name: "Remove E2E Focus" }).waitFor({ state: "detached" });
   }
-  assert.equal(await gear.getByRole("switch").count(), 0, "players get no Magic switch");
+  assert.equal(await gear.getByRole("switch", { name: /is magic$/ }).count(), 0, "players get no Magic switch");
+
+  // 6b. The Carried switch, in read mode: setting the stack down moves it to "Not carried",
+  // and only carried gear counts toward encumbrance (WW p. 16). Then it is carried again.
+  await gear.getByRole("button", { name: "Done" }).click();
+  const carried = gear.getByRole("switch", { name: "E2E Stack is carried" });
+  assert.equal(await carried.getAttribute("aria-checked"), "true");
+  await carried.click();
+  await until(async () => (await sql`select location from inventory where id = ${stack.id}`)[0]?.location === "stashed", "stack set down");
+  await gear.getByRole("switch", { name: "E2E Stack is carried", checked: false }).waitFor();
+  const away = gear.locator("section").filter({ has: page.getByRole("heading", { name: /^Not carried/ }) });
+  assert.match(await away.textContent(), /E2E Stack/, "the stack is listed under Not carried");
+  await groupsMatchEncumbrance(page);
+  await shot(page, "gear-not-carried");
+  await gear.getByRole("switch", { name: "E2E Stack is carried" }).click();
+  await until(async () => (await sql`select location from inventory where id = ${stack.id}`)[0]?.location === "carried", "stack carried");
+  await gear.getByRole("switch", { name: "E2E Stack is carried", checked: true }).waitFor();
+  await groupsMatchEncumbrance(page);
   const [{ n: auditPlayer }] = await sql`select count(*)::int as n from audit_log`;
   assert.equal(auditPlayer, auditBefore, "a player's own gear changes aren't audited");
 
@@ -273,6 +290,6 @@ try {
   await browser.close();
   const keep = before.map((i) => i.id);
   await sql`delete from inventory where character_id = ${c.id} and id <> all(${keep})`;
-  for (const i of before) await sql`update inventory set quantity = ${i.quantity}, is_magic = ${i.is_magic} where id = ${i.id}`;
+  for (const i of before) await sql`update inventory set quantity = ${i.quantity}, is_magic = ${i.is_magic}, location = ${i.location} where id = ${i.id}`;
   await sql.end();
 }

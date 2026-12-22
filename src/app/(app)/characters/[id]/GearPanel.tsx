@@ -6,7 +6,7 @@ import { gearGroups, type GearGroup } from "@/lib/gear-groups";
 import { bandFor, carriedUnits, unknownUnitItems } from "@/lib/rules/encumbrance";
 import { ITEM_MAX_QUANTITY, ITEM_MAX_UNITS, ITEM_NAME_MAX } from "@/lib/rules/equipment";
 import type { WeaponView } from "@/lib/rules/weapons";
-import { addCatalogItems, addCustomItem, deleteItem, setItemMagic, setItemQuantity, type GearResult } from "../gear-actions";
+import { addCatalogItems, addCustomItem, deleteItem, setItemCarried, setItemMagic, setItemQuantity, type GearResult } from "../gear-actions";
 import { PickedFields, pickedTotals, PriceListRows, PriceSearch, type PriceRow } from "../PriceList";
 import { WeaponName } from "./WeaponWindow";
 
@@ -74,7 +74,8 @@ function groupUnits(g: GearGroup<GearItem>) {
  * The Gear panel on the character sheet, a full-width row. Everyone sees the
  * list, grouped into weapons, armor and gear; the groups flow into two or
  * three columns as the screen widens, each column about as wide as a phone.
- * The player who owns the character, Jay and admins get an Edit button
+ * The player who owns the character, Jay and admins get a Carried switch on
+ * each item (only carried gear counts, WW p. 16) and an Edit button
  * (can.editGear): adding sits at the top, and each item gets its quantity and
  * a remove button on its own row.
  */
@@ -131,7 +132,11 @@ export function GearPanel({
               </h3>
               <ul className="divide-y divide-rule">
                 {g.items.map((i) =>
-                  editing ? <EditRow key={i.id} characterId={id} item={i} staff={staff} /> : <ViewRow key={i.id} item={i} />,
+                  editing ? (
+                    <EditRow key={i.id} characterId={id} item={i} staff={staff} />
+                  ) : (
+                    <ViewRow key={i.id} characterId={id} item={i} canEdit={canEdit} />
+                  ),
                 )}
               </ul>
             </section>
@@ -155,19 +160,70 @@ function ItemMeta({ item }: { item: GearItem }) {
   );
 }
 
-function ViewRow({ item }: { item: GearItem }) {
+/**
+ * An on/off button in the look of a switch, for one item's setting. `quiet`
+ * keeps the usual "on" plain, for a switch on every row.
+ */
+function Switch({ on, label, title, text, quiet = false }: { on: boolean; label: string; title: string; text: string; quiet?: boolean }) {
   return (
-    <li className="flex break-inside-avoid items-center justify-between gap-3 py-2 text-[15px]">
-      <span className="flex min-w-0 flex-col">
-        <span>
-          {item.quantity > 1 && <span className="font-mono text-muted">{item.quantity} × </span>}
-          {item.weapon ? <WeaponName weapon={item.weapon} /> : item.name}
+    <button
+      type="submit"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      title={title}
+      className={`flex min-h-9 flex-none items-center gap-2 rounded-lg border px-2.5 text-[13px] ${
+        on && !quiet ? "border-lime-edge bg-lime-wash text-lime" : `border-line-2 hover:border-lime ${on ? "text-soft" : "text-muted"}`
+      }`}
+    >
+      <span aria-hidden="true" className={`relative h-4 w-7 rounded-full transition-colors ${on ? "bg-lime" : "bg-line-2"}`}>
+        <span className={`absolute top-0.5 size-3 rounded-full bg-ink transition-[left] ${on ? "left-3.5" : "left-0.5"}`} />
+      </span>
+      {text}
+    </button>
+  );
+}
+
+/**
+ * Carried or set down. Only carried gear counts toward encumbrance (WW p. 16);
+ * an item set down moves to "Not carried".
+ */
+function CarriedSwitch({ characterId, item, action }: { characterId: string; item: GearItem; action: (fd: FormData) => void }) {
+  const carried = item.location === "carried";
+  return (
+    <form action={action} className="flex-none">
+      <input type="hidden" name="id" value={characterId} />
+      <input type="hidden" name="itemId" value={item.id} />
+      <input type="hidden" name="carried" value={carried ? "off" : "on"} />
+      <Switch
+        on={carried}
+        label={`${item.name} is carried`}
+        title="Only carried gear counts toward encumbrance (Woundwort's Warren p. 16)"
+        text="Carried"
+        quiet
+      />
+    </form>
+  );
+}
+
+function ViewRow({ characterId, item, canEdit }: { characterId: string; item: GearItem; canEdit: boolean }) {
+  const [carriedState, carriedAction] = useActionState(setItemCarried, idle);
+  return (
+    <li className="flex break-inside-avoid flex-col gap-2 py-2 text-[15px]">
+      <div className="flex items-center gap-3">
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span>
+            {item.quantity > 1 && <span className="font-mono text-muted">{item.quantity} × </span>}
+            {item.weapon ? <WeaponName weapon={item.weapon} /> : item.name}
+          </span>
+          <ItemMeta item={item} />
         </span>
-        <ItemMeta item={item} />
-      </span>
-      <span className="font-mono" title="Encumbrance units">
-        {rowUnits(item)}
-      </span>
+        {canEdit && <CarriedSwitch characterId={characterId} item={item} action={carriedAction} />}
+        <span className="w-6 flex-none text-right font-mono" title="Encumbrance units">
+          {rowUnits(item)}
+        </span>
+      </div>
+      <Problem text={carriedState.error} />
     </li>
   );
 }
@@ -197,6 +253,7 @@ function EditRow({ characterId, item, staff }: { characterId: string; item: Gear
   const [qtyState, qtyAction] = useActionState(setItemQuantity, idle);
   const [magicState, magicAction] = useActionState(setItemMagic, idle);
   const [delState, delAction] = useActionState(deleteItem, idle);
+  const [carriedState, carriedAction] = useActionState(setItemCarried, idle);
   const [qty, setQty] = useState(String(item.quantity));
   const form = useRef<HTMLFormElement>(null);
 
@@ -230,33 +287,17 @@ function EditRow({ characterId, item, staff }: { characterId: string; item: Gear
             </span>
           )}
           <ItemMeta item={item} />
-          {staff && (
-            <form action={magicAction} className="mt-1.5">
-              <input type="hidden" name="id" value={characterId} />
-              <input type="hidden" name="itemId" value={item.id} />
-              <input type="hidden" name="magic" value={item.isMagic ? "off" : "on"} />
-              <button
-                type="submit"
-                role="switch"
-                aria-checked={item.isMagic}
-                aria-label={`${item.name} is magic`}
-                title="Magic gear counts 0 units (campaign ruling)"
-                className={`flex min-h-9 items-center gap-2 rounded-lg border px-2.5 text-[13px] ${
-                  item.isMagic ? "border-lime-edge bg-lime-wash text-lime" : "border-line-2 text-muted hover:border-lime"
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`relative h-4 w-7 rounded-full transition-colors ${item.isMagic ? "bg-lime" : "bg-line-2"}`}
-                >
-                  <span
-                    className={`absolute top-0.5 size-3 rounded-full bg-ink transition-[left] ${item.isMagic ? "left-3.5" : "left-0.5"}`}
-                  />
-                </span>
-                Magic
-              </button>
-            </form>
-          )}
+          <span className="mt-1.5 flex flex-wrap gap-2">
+            <CarriedSwitch characterId={characterId} item={item} action={carriedAction} />
+            {staff && (
+              <form action={magicAction}>
+                <input type="hidden" name="id" value={characterId} />
+                <input type="hidden" name="itemId" value={item.id} />
+                <input type="hidden" name="magic" value={item.isMagic ? "off" : "on"} />
+                <Switch on={item.isMagic} label={`${item.name} is magic`} title="Magic gear counts 0 units (campaign ruling)" text="Magic" />
+              </form>
+            )}
+          </span>
         </span>
         <form ref={form} action={qtyAction} className="flex flex-none items-center">
           <input type="hidden" name="id" value={characterId} />
@@ -320,7 +361,7 @@ function EditRow({ characterId, item, staff }: { characterId: string; item: Gear
           </button>
         </form>
       </div>
-      <Problem text={qtyState.error ?? magicState.error ?? delState.error} />
+      <Problem text={qtyState.error ?? magicState.error ?? carriedState.error ?? delState.error} />
     </li>
   );
 }
