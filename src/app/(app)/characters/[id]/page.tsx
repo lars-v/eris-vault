@@ -8,6 +8,7 @@ import { CATALOG, catalogItem, classAllows, type Wielder } from "@/lib/rules/equ
 import { overrideOpen, playStateOpen } from "@/lib/rules/overrides";
 import { castsSpells } from "@/lib/rules/spells";
 import { staffCapacity } from "@/lib/rules/staff";
+import { ammoFor, supplyOf } from "@/lib/rules/supplies";
 import { amountsFor, bonusScores } from "@/lib/rules/temporary";
 import { weaponTable } from "@/lib/rules/weapons";
 import { can } from "@/lib/roles";
@@ -26,6 +27,8 @@ import { AbilitiesPanel, ELF_RULINGS, EncumbrancePanel, ImportFlagsPanel, RacePa
 import { PhoneTabBar, SheetTabs, TabBar, TabPanel, TabsAnchor } from "./SheetTabs";
 import { SpellsPanel } from "./SpellsPanel";
 import { SpellStaffPanel, STAFF_RULINGS } from "./SpellStaffPanel";
+import { SuppliesPanel } from "./SuppliesPanel";
+import type { SupplyTarget } from "./SupplyUse";
 import { ArmorVital, MoveVital, SaveVital, XpVital } from "./Vitals";
 
 /**
@@ -122,7 +125,22 @@ export default async function CharacterPage({
     notes: i.notes,
     starting: i.id === c.startingItemInventoryId,
     weapon: weapons.weapons.find((w) => w.itemId === i.id) ?? null,
+    supply: supplyOf(i),
+    used: i.used,
+    offList: i.catalogKey === null,
   }));
+  // What each carried weapon shoots or throws, with what's left (WW pp. 17, 21): a bow's arrows, a set of darts itself.
+  const supplyTarget = (i: (typeof c.items)[number]): SupplyTarget[] => {
+    const supply = supplyOf(i);
+    return supply ? [{ itemId: i.id, name: i.name, quantity: i.quantity, used: i.used, supply }] : [];
+  };
+  const ammo: Record<string, SupplyTarget[]> = {};
+  for (const w of weapons.weapons) {
+    const item = c.items.find((i) => i.id === w.itemId);
+    const key = w.rows[0]?.key;
+    if (!item || !key) continue;
+    ammo[item.id] = [...supplyTarget(item), ...ammoFor(key, c.items).flatMap(supplyTarget)];
+  }
   const gearCatalog: PriceRow[] = CATALOG.map((i) => ({
     key: i.key,
     name: i.name,
@@ -241,6 +259,9 @@ export default async function CharacterPage({
                     dex={b.dex}
                     classes={c.classes}
                     weapons={weapons}
+                    ammo={ammo}
+                    characterId={c.id}
+                    canUse={can.editGear(viewer, c)}
                   />
                   {race}
                 </div>
@@ -309,12 +330,15 @@ export default async function CharacterPage({
             )}
           </TabPanel>
 
-          {/* What the character carries: coins and the weight carried side by side, then the gear, whose groups flow into columns. */}
+          {/* What the character carries: coins, the weight carried and the supplies side by side, then the gear, whose groups flow into columns. */}
           <TabPanel id="gear">
-            <div className="grid gap-5 md:grid-cols-2">
+            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
               <CoinsPanel id={c.id} gp={c.coinsGp} sp={c.coinsSp} cp={c.coinsCp} canEdit={canPlay} />
               <EncumbrancePanel items={c.items} />
-              <div className="min-w-0 md:col-span-2">
+              <div className="min-w-0 md:col-span-2 xl:col-span-1">
+                <SuppliesPanel items={c.items} />
+              </div>
+              <div className="min-w-0 md:col-span-2 xl:col-span-3">
                 <GearPanel id={c.id} items={gearItems} catalog={gearCatalog} canEdit={can.editGear(viewer, c)} staff={staff} />
               </div>
             </div>

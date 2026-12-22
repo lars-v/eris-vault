@@ -6,18 +6,23 @@ import { carriedUnits, unknownUnitItems, type CarriedItem } from "@/lib/rules/en
  * (WW pp. 16, 18; magic gear counts 0, campaign ruling), so the groups add up
  * to the Encumbrance panel.
  */
-export type GearGroupKey = "weapons" | "armor" | "gear" | "elsewhere";
+export type GearGroupKey = "weapons" | "armor" | "supplies" | "gear" | "elsewhere";
 
 const TITLES: Record<GearGroupKey, string> = {
   weapons: "Weapons",
   armor: "Armor",
+  supplies: "Supplies",
   gear: "Gear",
   elsewhere: "Not carried",
 };
-const ORDER: GearGroupKey[] = ["weapons", "armor", "gear", "elsewhere"];
+const ORDER: GearGroupKey[] = ["weapons", "armor", "supplies", "gear", "elsewhere"];
 
-/** `kind` is `inventory.kind`; `weapon` is set when the weapon table (WW p. 21) knows the item. */
-export type Groupable = CarriedItem & { kind: string; weapon: unknown };
+/**
+ * `kind` is `inventory.kind`; `weapon` is set when the weapon table (WW p. 21)
+ * knows the item; `supply` when it is used up in play (src/lib/rules/supplies.ts).
+ * Ammunition and darts stay with the weapons.
+ */
+export type Groupable = CarriedItem & { kind: string; weapon: unknown; supply: unknown };
 
 export type GearGroup<T> = {
   key: GearGroupKey;
@@ -33,6 +38,7 @@ function groupOf(i: Groupable): GearGroupKey {
   if (i.location !== "carried") return "elsewhere";
   if (i.weapon || i.kind === "Weapon") return "weapons";
   if (i.kind === "Armor") return "armor";
+  if (i.supply) return "supplies";
   return "gear";
 }
 

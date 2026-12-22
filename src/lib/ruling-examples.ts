@@ -271,6 +271,14 @@ export const RULING_EXAMPLES: Record<string, RulingExample[]> = {
     { answer: "A plus adds 25 XP at any number of hit dice. A minus takes 25 XP off, so a 1-1 goblin is worth 75." },
     { answer: "A plus adds 25 XP at any number of hit dice. A monster at 1-1 counts as less than 1 hit die (50 XP)." },
   ],
+  "part-used-pack-weight": [
+    { answer: "A pack weighs its full units until its last piece is used.", basis: NOW },
+    {
+      answer: "A part-used pack weighs its share of the units, rounded up: 2 days of standard rations weigh 1 unit, 5 days 3.",
+      basis: "WW p. 18 gives the pack's units; the share is the pieces left out of the pack",
+    },
+    { answer: "A part-used pack weighs half its units, rounded up, once half or more of it is gone." },
+  ],
 };
 
 /** Trims Jay's answer and checks it fits. Throws a message the form shows. */

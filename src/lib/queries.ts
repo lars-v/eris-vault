@@ -80,7 +80,7 @@ export async function listCharacters() {
     )
     .where(isNull(characters.deletedAt))
     .orderBy(asc(characters.name));
-  // What armor class needs from each character's gear (WW pp. 17, 19).
+  // What armor class (WW pp. 17, 19) and the food carried (src/lib/rules/supplies.ts) need from each character's gear.
   const gear = rows.length
     ? await db
         .select({
@@ -91,6 +91,9 @@ export async function listCharacters() {
           isMagic: inventory.isMagic,
           magicBonus: inventory.magicBonus,
           isSpellFocus: inventory.isSpellFocus,
+          quantity: inventory.quantity,
+          used: inventory.used,
+          consumable: inventory.consumable,
         })
         .from(inventory)
         .where(inArray(inventory.characterId, rows.map((r) => r.id)))

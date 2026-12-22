@@ -176,6 +176,13 @@
       "when": 1796950530683,
       "tag": "0024_class_kits",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797906389566,
+      "tag": "0025_supplies",
+      "breakpoints": true
     }
   ]
 }

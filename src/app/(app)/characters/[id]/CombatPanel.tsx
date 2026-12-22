@@ -7,7 +7,9 @@ import { ARMOR_CLASSES, combatRows } from "@/lib/rules/combat";
 import { ordinal } from "@/lib/rules/levelup";
 import { thiefSkills } from "@/lib/rules/thief";
 import { canAffectUndead, patronTurnBonus, turningGroups } from "@/lib/rules/turning";
+import { countLabel, piecesLeft } from "@/lib/rules/supplies";
 import { WEAPONS_SOURCE, type WeaponRow, type WeaponTable, type WeaponView } from "@/lib/rules/weapons";
+import { UseButton, type SupplyTarget } from "./SupplyUse";
 import { WeaponName } from "./WeaponWindow";
 
 type ClassRow = { id: string; class: CharacterClass; xp: number };
@@ -31,6 +33,9 @@ export function CombatPanel({
   dex,
   classes,
   weapons,
+  ammo,
+  characterId,
+  canUse,
 }: {
   race: Race | null;
   alignment: Alignment | null;
@@ -40,12 +45,17 @@ export function CombatPanel({
   dex: number | null;
   classes: ClassRow[];
   weapons: WeaponTable;
+  /** By weapon item: what it shoots or throws with what's left (WW pp. 17, 21), for the row's Shoot or Throw button. */
+  ammo: Record<string, SupplyTarget[]>;
+  characterId: string;
+  /** The player, Jay or an admin (can.editGear) may use ammunition up. */
+  canUse: boolean;
 }) {
   const strMod = str === null ? null : abilityModifier(str);
   const dexMod = dex === null ? null : abilityModifier(dex);
   return (
     <>
-      <WeaponsSection weapons={weapons} />
+      <WeaponsSection weapons={weapons} ammo={ammo} characterId={characterId} canUse={canUse} />
       {classes.map((k) => {
         const level = cappedLevelFor(race, k.class, k.xp).level;
         const rows = combatRows(k.class, level);
@@ -136,7 +146,9 @@ export function CombatPanel({
   );
 }
 
-function WeaponsSection({ weapons }: { weapons: WeaponTable }) {
+type AmmoProps = { ammo: Record<string, SupplyTarget[]>; characterId: string; canUse: boolean };
+
+function WeaponsSection({ weapons, ...ammoProps }: { weapons: WeaponTable } & AmmoProps) {
   const { rows, unknown, notes } = weapons;
   // Each row with the weapon it belongs to, whose name opens the weapon window.
   const pairs = weapons.weapons.flatMap((w) => w.rows.map((r) => ({ r, w })));
@@ -167,7 +179,7 @@ function WeaponsSection({ weapons }: { weapons: WeaponTable }) {
             </thead>
             <tbody>
               {pairs.map(({ r, w }, i) => (
-                <WeaponRowView key={`${r.name}-${r.use}-${i}`} row={r} weapon={w} />
+                <WeaponRowView key={`${r.name}-${r.use}-${i}`} row={r} weapon={w} {...ammoProps} />
               ))}
             </tbody>
           </table>
@@ -188,8 +200,10 @@ function WeaponsSection({ weapons }: { weapons: WeaponTable }) {
   );
 }
 
-function WeaponRowView({ row: r, weapon }: { row: WeaponRow; weapon: WeaponView }) {
+function WeaponRowView({ row: r, weapon, ammo, characterId, canUse }: { row: WeaponRow; weapon: WeaponView } & AmmoProps) {
   const td = "px-2 py-1 whitespace-nowrap";
+  // A missile row shows what the launcher shoots; a thrown row shows the weapon when it is used up (darts).
+  const shots = r.use === "melee" || !weapon.itemId ? [] : (ammo[weapon.itemId] ?? []);
   return (
     <>
       <tr className="border-t border-rule">
@@ -209,6 +223,13 @@ function WeaponRowView({ row: r, weapon }: { row: WeaponRow; weapon: WeaponView 
           </td>
         ))}
       </tr>
+      {(shots.length > 0 || (r.use === "missile" && r.damageFrom)) && (
+        <tr>
+          <td colSpan={8} className="px-2 pb-1.5">
+            <AmmoLine row={r} shots={shots} characterId={characterId} canUse={canUse} />
+          </td>
+        </tr>
+      )}
       {r.notes.length > 0 && (
         <tr>
           <td colSpan={8} className="px-2 pb-1.5">
@@ -221,6 +242,25 @@ function WeaponRowView({ row: r, weapon }: { row: WeaponRow; weapon: WeaponView 
         </tr>
       )}
     </>
+  );
+}
+
+/** What's left to shoot or throw, each with its own button (WW p. 17 packs). The books say nothing on picking ammunition up again. */
+function AmmoLine({ row: r, shots, characterId, canUse }: { row: WeaponRow; shots: SupplyTarget[]; characterId: string; canUse: boolean }) {
+  if (shots.length === 0) return <p className="text-xs text-amber">No {r.damageFrom}s carried.</p>;
+  const verb = r.use === "missile" ? "Shoot" : "Throw";
+  return (
+    <ul className="flex flex-wrap gap-x-4 gap-y-1.5">
+      {shots.map((t) => (
+        <li key={t.itemId} className="flex items-center gap-2 text-[13px] text-muted">
+          <span>
+            {t.supply.unit ? countLabel(t.supply, piecesLeft(t, t.supply)) : `${piecesLeft(t, t.supply)} ${t.name}`} left
+            {shots.length > 1 && t.supply.unit && <span className="text-subtle"> ({t.name})</span>}
+          </span>
+          {canUse && <UseButton characterId={characterId} target={t} verb={verb} />}
+        </li>
+      ))}
+    </ul>
   );
 }
 

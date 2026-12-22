@@ -37,7 +37,7 @@ type WeaponRule = {
   uses: WeaponUse[];
   ranges?: Ranges;
   /** Missile launchers: the ammunition that sets the damage (WW p. 21). */
-  ammo?: { name: string; weaponClass: WeaponClass };
+  ammo?: { name: AmmoKind; weaponClass: WeaponClass };
   /** The long range as WW p. 21 prints it, where Jay's ruling corrected it. */
   printedLong?: string;
 };
@@ -116,10 +116,29 @@ export function weaponEntry(name: string, catalogKey: string | null = null): Cat
   return entry && WEAPON_RULES[entry.key] ? entry : undefined;
 }
 
-/** True for price-list ammunition, which shows under the weapon that shoots it. */
+/** What a launcher shoots (WW p. 21): the `ammo.name` of its rule. */
+export type AmmoKind = "arrow" | "bolt" | "sling stone";
+
+/**
+ * The ammunition an item is, if any: price-list arrows, bolts and sling stones
+ * by key, other items by name ("Bolts", "Sling bullets" from Jay's class kits).
+ */
+export function ammoKindOf(catalogKey: string | null, name: string): AmmoKind | null {
+  if (catalogKey) {
+    if (catalogKey.startsWith("arrow")) return "arrow";
+    if (catalogKey.startsWith("bolts")) return "bolt";
+    if (catalogKey.startsWith("sling-stones")) return "sling stone";
+    return null;
+  }
+  if (/\barrows?\b/i.test(name)) return "arrow";
+  if (/\b(bolts?|quarrels?)\b/i.test(name)) return "bolt";
+  if (/\bsling ?(stones?|bullets?)\b/i.test(name)) return "sling stone";
+  return null;
+}
+
+/** True for ammunition, which shows under the weapon that shoots it. */
 export function isAmmunition(catalogKey: string | null, name: string): boolean {
-  const key = catalogKey ?? "";
-  return /^(arrow|bolts|sling-stones)/.test(key) || (!catalogKey && /\b(arrows?|bolts?|quarrels?|sling ?stones?)\b/i.test(name));
+  return ammoKindOf(catalogKey, name) !== null;
 }
 
 export type WeaponItem = {

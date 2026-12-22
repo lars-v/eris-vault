@@ -10,6 +10,7 @@ import { can } from "@/lib/roles";
 import { cappedLevelFor, CLASS_NAMES } from "@/lib/rules/advancement";
 import { armorClass } from "@/lib/rules/armor";
 import { slotStates, staffBadge } from "@/lib/rules/staff";
+import { foodDays } from "@/lib/rules/supplies";
 import { PARTY_SORTS, parsePartySort, sortParty, type PartySort } from "@/lib/party-sort";
 import { requireUser } from "@/lib/session";
 import { DeleteCharacterButton } from "./DeleteCharacterButton";
@@ -126,6 +127,8 @@ export default async function PartyPage({ searchParams }: { searchParams: Promis
               const lvl = c.lvl;
               const ac = c.cls && c.bonusDex !== null ? armorClass(c.items, c.bonusDex, { cls: c.cls, race: c.race, int: c.bonusInt }) : null;
               const staff = staffBadge(slotStates(c.staffEvents), c.items.some((i) => i.isSpellFocus));
+              // Days of rations carried (WW p. 17), once the character has left the wizard.
+              const food = c.status === "draft" ? null : foodDays(c.items);
               const pct = c.hpMax && c.hpCurrent !== null ? Math.max(0, Math.min(100, Math.round((c.hpCurrent / c.hpMax) * 100))) : 0;
               return (
                 <div
@@ -171,6 +174,12 @@ export default async function PartyPage({ searchParams }: { searchParams: Promis
                     <div className="h-2 overflow-hidden rounded-full bg-rule">
                       <div className="h-full rounded-full bg-lime" style={{ width: `${pct}%` }} />
                     </div>
+                    {food !== null && (
+                      <div className="flex justify-between text-[13px]">
+                        <span className="text-muted">Food</span>
+                        <span className={food === 0 ? "text-muted" : "font-mono"}>{food === 0 ? "None carried" : `${food} day${food === 1 ? "" : "s"}`}</span>
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center justify-between border-t border-rule pt-3 text-[13px]">
                     <span className="text-muted">Player: {c.ownerName ?? "unknown"}</span>

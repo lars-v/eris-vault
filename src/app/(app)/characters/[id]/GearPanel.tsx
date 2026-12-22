@@ -5,9 +5,20 @@ import { Panel } from "@/components/ui";
 import { gearGroups, type GearGroup } from "@/lib/gear-groups";
 import { bandFor, carriedUnits, unknownUnitItems } from "@/lib/rules/encumbrance";
 import { ITEM_MAX_QUANTITY, ITEM_MAX_UNITS, ITEM_NAME_MAX } from "@/lib/rules/equipment";
+import { maxPieces, piecesLeft, rowLabel, type Supply } from "@/lib/rules/supplies";
 import type { WeaponView } from "@/lib/rules/weapons";
-import { addCatalogItems, addCustomItem, deleteItem, setItemCarried, setItemMagic, setItemQuantity, type GearResult } from "../gear-actions";
+import {
+  addCatalogItems,
+  addCustomItem,
+  deleteItem,
+  setItemCarried,
+  setItemConsumable,
+  setItemMagic,
+  setItemQuantity,
+  type GearResult,
+} from "../gear-actions";
 import { PickedFields, pickedTotals, PriceListRows, PriceSearch, type PriceRow } from "../PriceList";
+import { UseButton } from "./SupplyUse";
 import { WeaponName } from "./WeaponWindow";
 
 export type GearItem = {
@@ -28,6 +39,12 @@ export type GearItem = {
   starting: boolean;
   /** A carried weapon on WW p. 21: its name opens the weapon window. */
   weapon: WeaponView | null;
+  /** Set when the item is used up in play (src/lib/rules/supplies.ts): it is counted by the piece. */
+  supply: Supply | null;
+  /** Pieces used from the opened pack (`inventory.used`). */
+  used: number;
+  /** Off the price list, so the player says whether it is used up (`inventory.consumable`). */
+  offList: boolean;
 };
 
 const idle: GearResult = { error: null, at: 0 };
@@ -213,11 +230,15 @@ function ViewRow({ characterId, item, canEdit }: { characterId: string; item: Ge
       <div className="flex items-center gap-3">
         <span className="flex min-w-0 flex-1 flex-col">
           <span>
-            {item.quantity > 1 && <span className="font-mono text-muted">{item.quantity} × </span>}
+            {item.quantity > 1 && !item.supply && <span className="font-mono text-muted">{item.quantity} × </span>}
             {item.weapon ? <WeaponName weapon={item.weapon} /> : item.name}
           </span>
+          {item.supply && <span className="text-xs text-muted">{rowLabel(item, item.supply)}</span>}
           <ItemMeta item={item} />
         </span>
+        {canEdit && item.supply && (
+          <UseButton characterId={characterId} target={{ itemId: item.id, name: item.name, quantity: item.quantity, used: item.used, supply: item.supply }} />
+        )}
         {canEdit && <CarriedSwitch characterId={characterId} item={item} action={carriedAction} />}
         <span className="w-6 flex-none text-right font-mono" title="Encumbrance units">
           {rowUnits(item)}
@@ -254,18 +275,23 @@ function EditRow({ characterId, item, staff }: { characterId: string; item: Gear
   const [magicState, magicAction] = useActionState(setItemMagic, idle);
   const [delState, delAction] = useActionState(deleteItem, idle);
   const [carriedState, carriedAction] = useActionState(setItemCarried, idle);
-  const [qty, setQty] = useState(String(item.quantity));
+  const [usedUpState, usedUpAction] = useActionState(setItemConsumable, idle);
+  // A supply sold in packs is counted by the piece (WW p. 17): the stepper changes pieces left.
+  const byPiece = item.supply !== null && item.supply.size > 1;
+  const count = byPiece ? piecesLeft(item, item.supply!) : item.quantity;
+  const most = byPiece ? maxPieces(item.supply!) : ITEM_MAX_QUANTITY;
+  const [qty, setQty] = useState(String(count));
   const form = useRef<HTMLFormElement>(null);
 
-  // Follow the saved quantity after a step, or after a change made elsewhere.
-  const [savedQty, setSavedQty] = useState(item.quantity);
-  if (savedQty !== item.quantity) {
-    setSavedQty(item.quantity);
-    setQty(String(item.quantity));
+  // Follow the saved count after a step, or after a change made elsewhere.
+  const [savedQty, setSavedQty] = useState(count);
+  if (savedQty !== count) {
+    setSavedQty(count);
+    setQty(String(count));
   }
 
   const commit = () => {
-    if (qty !== String(item.quantity)) form.current?.requestSubmit();
+    if (qty !== String(count)) form.current?.requestSubmit();
   };
 
   // Removing can't be undone by the player for these: ask first.
@@ -281,9 +307,14 @@ function EditRow({ characterId, item, staff }: { characterId: string; item: Gear
       <div className="flex items-center gap-2">
         <span className="flex min-w-0 flex-1 flex-col text-[15px]">
           <span className="break-words">{item.name}</span>
+          {item.supply && <span className="text-xs text-muted">{rowLabel(item, item.supply)}</span>}
           {!item.isMagic && (
             <span className="text-xs text-subtle">
-              {item.encUnits === null ? "Weight unknown" : item.encUnits === 0 ? "No weight" : `${units(item.encUnits)} each`}
+              {item.encUnits === null
+                ? "Weight unknown"
+                : item.encUnits === 0
+                  ? "No weight"
+                  : `${units(item.encUnits)} ${byPiece ? `a ${item.supply!.pack[0]}` : "each"}`}
             </span>
           )}
           <ItemMeta item={item} />
@@ -297,16 +328,30 @@ function EditRow({ characterId, item, staff }: { characterId: string; item: Gear
                 <Switch on={item.isMagic} label={`${item.name} is magic`} title="Magic gear counts 0 units (campaign ruling)" text="Magic" />
               </form>
             )}
+            {item.offList && (
+              <form action={usedUpAction}>
+                <input type="hidden" name="id" value={characterId} />
+                <input type="hidden" name="itemId" value={item.id} />
+                <input type="hidden" name="consumable" value={item.supply ? "off" : "on"} />
+                <Switch
+                  on={item.supply !== null}
+                  label={`${item.name} is used up in play`}
+                  title="Used up in play: it gets a Use button and is counted by the piece"
+                  text="Used up"
+                />
+              </form>
+            )}
           </span>
         </span>
         <form ref={form} action={qtyAction} className="flex flex-none items-center">
           <input type="hidden" name="id" value={characterId} />
           <input type="hidden" name="itemId" value={item.id} />
+          {byPiece && <input type="hidden" name="counts" value="pieces" />}
           <button
             type="submit"
             name="step"
             value="-1"
-            disabled={item.quantity <= 1}
+            disabled={count <= 1}
             aria-label={`One fewer ${item.name}`}
             className="size-11 rounded-l-xl border border-line-2 text-lg text-muted hover:text-lime disabled:opacity-30"
           >
@@ -317,7 +362,7 @@ function EditRow({ characterId, item, staff }: { characterId: string; item: Gear
             inputMode="numeric"
             name="quantity"
             min={1}
-            max={ITEM_MAX_QUANTITY}
+            max={most}
             value={qty}
             onChange={(e) => setQty(e.target.value)}
             onBlur={commit}
@@ -335,7 +380,7 @@ function EditRow({ characterId, item, staff }: { characterId: string; item: Gear
             type="submit"
             name="step"
             value="1"
-            disabled={item.quantity >= ITEM_MAX_QUANTITY}
+            disabled={count >= most}
             aria-label={`One more ${item.name}`}
             className="size-11 rounded-r-xl border border-line-2 text-lg text-muted hover:text-lime disabled:opacity-30"
           >
@@ -361,7 +406,7 @@ function EditRow({ characterId, item, staff }: { characterId: string; item: Gear
           </button>
         </form>
       </div>
-      <Problem text={qtyState.error ?? magicState.error ?? carriedState.error ?? delState.error} />
+      <Problem text={qtyState.error ?? magicState.error ?? carriedState.error ?? usedUpState.error ?? delState.error} />
     </li>
   );
 }
@@ -474,6 +519,7 @@ function AddOther({ id, staff }: { id: string; staff: boolean }) {
   const [qty, setQty] = useState("1");
   const [weight, setWeight] = useState("");
   const [magic, setMagic] = useState(false);
+  const [usedUp, setUsedUp] = useState(false);
 
   // Clear the form after a successful add; keep what was typed after a problem.
   const [seenAt, setSeenAt] = useState(0);
@@ -484,6 +530,7 @@ function AddOther({ id, staff }: { id: string; staff: boolean }) {
       setQty("1");
       setWeight("");
       setMagic(false);
+      setUsedUp(false);
     }
   }
 
@@ -535,6 +582,10 @@ function AddOther({ id, staff }: { id: string; staff: boolean }) {
           {pending ? "Adding…" : "Add"}
         </button>
       </div>
+      <label className="flex min-h-11 items-center gap-2 text-sm">
+        <input type="checkbox" name="consumable" checked={usedUp} onChange={(e) => setUsedUp(e.target.checked)} className="size-5 accent-lime" />
+        Used up in play (gives it a Use button)
+      </label>
       {staff && (
         <label className="flex min-h-11 items-center gap-2 text-sm">
           <input type="checkbox" name="magic" checked={magic} onChange={(e) => setMagic(e.target.checked)} className="size-5 accent-lime" />

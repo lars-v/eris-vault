@@ -9,11 +9,13 @@ import { writeAudit } from "@/lib/audit";
 import { can } from "@/lib/roles";
 import { checkAddCatalogMany, checkCustomItem, checkQuantity, ITEM_MAX_QUANTITY, kindFor } from "@/lib/rules/equipment";
 import { lostWithItem, LOST_WITH_ITEM_NOTE, slotStates } from "@/lib/rules/staff";
+import { afterUse, countFor, piecesLeft, supplyOf, type Count } from "@/lib/rules/supplies";
 import { requireUser, type CurrentUser } from "@/lib/session";
 
 /**
  * Editing gear on the character sheet: add items ticked on the price list
- * (WW p. 17), add other items, change a quantity, remove. The owner can edit their own
+ * (WW p. 17), add other items, change a quantity, use up supplies (WW p. 17
+ * packs, src/lib/rules/supplies.ts), remove. The owner can edit their own
  * characters; Jay and admins can edit any (can.editGear). Coins don't change.
  */
 
@@ -63,9 +65,10 @@ async function findItem(tx: Tx, id: string, itemId: string) {
   return item;
 }
 
-const snapshot = (i: Pick<Item, "name" | "quantity" | "encUnits" | "catalogKey" | "isMagic" | "location">) => ({
+const snapshot = (i: Pick<Item, "name" | "quantity" | "encUnits" | "catalogKey" | "isMagic" | "location"> & { used?: number }) => ({
   name: i.name,
   quantity: i.quantity,
+  used: i.used ?? 0,
   encUnits: i.encUnits,
   catalogKey: i.catalogKey,
   isMagic: i.isMagic,
@@ -174,6 +177,7 @@ async function addCustomItemImpl(formData: FormData) {
       isMagic: checked.isMagic,
       catalogKey: null,
       location: "carried" as const,
+      consumable: formData.get("consumable") === "on",
     };
     await tx.insert(inventory).values(row);
     return snapshot(row);
@@ -182,7 +186,11 @@ async function addCustomItemImpl(formData: FormData) {
   done(id);
 }
 
-/** Sets a quantity, or steps it by one (`step` = "1" or "-1"). Stepping below 1 is refused; use Remove. */
+/**
+ * Sets a quantity, or steps it by one (`step` = "1" or "-1"). Stepping below 1 is refused; use Remove.
+ * A supply sold in packs (WW p. 17) is counted in pieces here: the form says
+ * so with `counts` = "pieces", and the number is the pieces left.
+ */
 async function setItemQuantityImpl(formData: FormData) {
   const viewer = await requireUser();
   const id = str(formData, "id");
@@ -190,7 +198,20 @@ async function setItemQuantityImpl(formData: FormData) {
     await lockForGear(tx, viewer, id);
     const item = await findItem(tx, id, str(formData, "itemId"));
     const step = str(formData, "step");
-    const wanted = step === "1" || step === "-1" ? item.quantity + Number(step) : wholeNumber(formData, "quantity");
+    const stepping = step === "1" || step === "-1";
+    const supply = supplyOf(item);
+    if (supply && supply.size > 1) {
+      if (str(formData, "counts") !== "pieces") throw new Error("This item is counted by the piece now. Reload the page.");
+      const left = piecesLeft(item, supply);
+      const wanted = stepping ? left + Number(step) : wholeNumber(formData, "quantity");
+      if (wanted < 1) throw new Error("Keep at least 1, or remove the item.");
+      const count = countFor(supply, wanted);
+      if (typeof count === "string") throw new Error(count);
+      if ("remove" in count || wanted === left) return null;
+      await tx.update(inventory).set(count).where(eq(inventory.id, item.id));
+      return { before: snapshot(item), after: snapshot({ ...item, ...count }) };
+    }
+    const wanted = stepping ? item.quantity + Number(step) : wholeNumber(formData, "quantity");
     const quantity = checkQuantity(wanted);
     if (typeof quantity === "string") throw new Error(quantity);
     if (quantity === item.quantity) return null;
@@ -198,6 +219,82 @@ async function setItemQuantityImpl(formData: FormData) {
     return { before: snapshot(item), after: snapshot({ ...item, quantity }) };
   });
   if (result) await audit(viewer, "gear.quantity", id, result.before, result.after);
+  done(id);
+}
+
+/** Writes a supply's new count, or removes the item when the last piece is gone. */
+async function applyCount(tx: Tx, viewer: CurrentUser, id: string, item: Item, count: Count) {
+  if ("remove" in count) {
+    await voidSpellsStoredIn(tx, viewer, id, item.id);
+    await tx.delete(inventory).where(eq(inventory.id, item.id));
+    return { before: snapshot(item), after: null };
+  }
+  await tx.update(inventory).set(count).where(eq(inventory.id, item.id));
+  return { before: snapshot(item), after: snapshot({ ...item, ...count }) };
+}
+
+/**
+ * Uses pieces of a supply (`n`, 1 or more), or puts them back (`back` = "on"),
+ * as the player says: the books don't say how fast anything is used up. Using
+ * the last one removes the item (WW p. 17 packs, src/lib/rules/supplies.ts).
+ */
+async function useItemImpl(formData: FormData) {
+  const viewer = await requireUser();
+  const id = str(formData, "id");
+  const n = wholeNumber(formData, "n");
+  if (!Number.isInteger(n) || n < 1) throw new Error("Give a whole number, 1 or more.");
+  const signed = formData.get("back") === "on" ? -n : n;
+  const result = await db.transaction(async (tx) => {
+    await lockForGear(tx, viewer, id);
+    const item = await findItem(tx, id, str(formData, "itemId"));
+    const supply = supplyOf(item);
+    if (!supply) throw new Error("That item isn't marked as used up in play.");
+    const count = afterUse(item, supply, signed);
+    if (typeof count === "string") throw new Error(count);
+    return applyCount(tx, viewer, id, item, count);
+  });
+  await audit(viewer, "gear.used", id, result.before, result.after);
+  done(id);
+}
+
+/** Sets the pieces left of a supply; 0 removes the item. */
+async function setItemLeftImpl(formData: FormData) {
+  const viewer = await requireUser();
+  const id = str(formData, "id");
+  const left = wholeNumber(formData, "left");
+  const result = await db.transaction(async (tx) => {
+    await lockForGear(tx, viewer, id);
+    const item = await findItem(tx, id, str(formData, "itemId"));
+    const supply = supplyOf(item);
+    if (!supply) throw new Error("That item isn't marked as used up in play.");
+    if (left === piecesLeft(item, supply)) return null;
+    const count = countFor(supply, left);
+    if (typeof count === "string") throw new Error(count);
+    return applyCount(tx, viewer, id, item, count);
+  });
+  if (result) await audit(viewer, "gear.used", id, result.before, result.after);
+  done(id);
+}
+
+/**
+ * Marks an item off the price list as used up in play, or not (`consumable` =
+ * "on" or "off"). Price-list items are fixed by SUPPLIES (WW p. 17).
+ */
+async function setItemConsumableImpl(formData: FormData) {
+  const viewer = await requireUser();
+  const id = str(formData, "id");
+  const value = str(formData, "consumable");
+  if (value !== "on" && value !== "off") throw new Error("Choose used up or not.");
+  const consumable = value === "on";
+  const result = await db.transaction(async (tx) => {
+    await lockForGear(tx, viewer, id);
+    const item = await findItem(tx, id, str(formData, "itemId"));
+    if (item.catalogKey) throw new Error("Price-list items are counted as the price list sells them.");
+    if (item.consumable === consumable) return null;
+    await tx.update(inventory).set({ consumable }).where(eq(inventory.id, item.id));
+    return { before: { ...snapshot(item), consumable: item.consumable }, after: { ...snapshot(item), consumable } };
+  });
+  if (result) await audit(viewer, "gear.consumable", id, result.before, result.after);
   done(id);
 }
 
@@ -291,6 +388,18 @@ export async function addCustomItem(_prev: GearResult, formData: FormData): Prom
 
 export async function setItemQuantity(_prev: GearResult, formData: FormData): Promise<GearResult> {
   return guard(formData, setItemQuantityImpl);
+}
+
+export async function useItem(_prev: GearResult, formData: FormData): Promise<GearResult> {
+  return guard(formData, useItemImpl);
+}
+
+export async function setItemLeft(_prev: GearResult, formData: FormData): Promise<GearResult> {
+  return guard(formData, setItemLeftImpl);
+}
+
+export async function setItemConsumable(_prev: GearResult, formData: FormData): Promise<GearResult> {
+  return guard(formData, setItemConsumableImpl);
 }
 
 export async function setItemMagic(_prev: GearResult, formData: FormData): Promise<GearResult> {

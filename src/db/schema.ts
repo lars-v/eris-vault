@@ -225,7 +225,17 @@ export const inventory = pgTable("inventory", {
   // The class kit (src/lib/rules/class-kits.ts) that added the row, so taking a
   // kit again replaces its lines that aren't on the price list. Null otherwise.
   classKit: text("class_kit").$type<CharacterClass>(),
-}, (t) => [uniqueIndex("inventory_one_spell_focus").on(t.characterId).where(sql`${t.isSpellFocus}`)]);
+  // Supplies (src/lib/rules/supplies.ts, WW p. 17): pieces used from the opened
+  // pack, so pieces left = quantity × pack size − used. Always 0 for an item
+  // that isn't used up or comes one piece at a time.
+  used: smallint("used").notNull().default(0),
+  // An item off the price list that is used up in play, counted one piece per
+  // item. Price-list items get this from SUPPLIES instead.
+  consumable: boolean("consumable").notNull().default(false),
+}, (t) => [
+  uniqueIndex("inventory_one_spell_focus").on(t.characterId).where(sql`${t.isSpellFocus}`),
+  check("inventory_used_range", sql`${t.used} >= 0`),
+]);
 
 export type RollPurpose = "abilities" | "hp" | "gold" | "level-hp" | "dark-sight" | "magic-item" | "play";
 

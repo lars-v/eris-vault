@@ -108,7 +108,11 @@ describe("changing a quantity", () => {
 });
 
 describe("grouping the gear list", () => {
-  const item = (name: string, kind: string, over: Partial<{ quantity: number; encUnits: number | null; isMagic: boolean; location: string; weapon: object | null }> = {}) => ({
+  const item = (
+    name: string,
+    kind: string,
+    over: Partial<{ quantity: number; encUnits: number | null; isMagic: boolean; location: string; weapon: object | null; supply: object | null }> = {},
+  ) => ({
     name,
     kind,
     quantity: 1,
@@ -116,6 +120,7 @@ describe("grouping the gear list", () => {
     isMagic: false,
     location: "carried",
     weapon: null as object | null,
+    supply: null as object | null,
     ...over,
   });
 
@@ -130,6 +135,22 @@ describe("grouping the gear list", () => {
       ["Weapons", ["Dagger"], 1, false],
       ["Armor", ["Plate Mail"], 8, false],
       ["Gear", ["Backpack", "Torches"], 4, false],
+    ]);
+  });
+  it("puts supplies apart, between armor and gear, but keeps ammunition with the weapons", () => {
+    const groups = gearGroups([
+      item("Rope", "Gear"),
+      item("Torches (half dozen)", "Gear", { supply: {} }),
+      item("Arrows (1 score)", "Weapon", { supply: {} }),
+      item("Leather Armor", "Armor"),
+      item("Oil", "Gear", { supply: {}, location: "stashed" }),
+    ]);
+    expect(groups.map((g) => [g.key, g.items.map((i) => i.name)])).toEqual([
+      ["weapons", ["Arrows (1 score)"]],
+      ["armor", ["Leather Armor"]],
+      ["supplies", ["Torches (half dozen)"]],
+      ["gear", ["Rope"]],
+      ["elsewhere", ["Oil"]],
     ]);
   });
   it("leaves out empty groups", () => {

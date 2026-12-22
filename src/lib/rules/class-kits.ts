@@ -31,7 +31,7 @@ export type OffListKind = "Weapon" | "Gear";
 
 export type KitLine = { as: string } & (
   | { items: { key: string; quantity: number }[] }
-  | { offList: { name: string; kind: OffListKind; quantity: number; enc: number | null } }
+  | { offList: { name: string; kind: OffListKind; quantity: number; enc: number | null; consumable: boolean } }
 );
 
 const p = (as: string, ...items: [key: string, quantity?: number][]): KitLine => ({
@@ -39,9 +39,14 @@ const p = (as: string, ...items: [key: string, quantity?: number][]): KitLine =>
   items: items.map(([key, quantity = 1]) => ({ key, quantity })),
 });
 /** Pending class-kit-lines: added as written, weight unknown unless every reading weighs the same. */
-const open = (as: string, kind: OffListKind, { name = as, quantity = 1, enc = null as number | null } = {}): KitLine => ({
+/** `consumable`: used up in play, counted one piece per item (src/lib/rules/supplies.ts). */
+const open = (
+  as: string,
+  kind: OffListKind,
+  { name = as, quantity = 1, enc = null as number | null, consumable = false } = {},
+): KitLine => ({
   as,
-  offList: { name, kind, quantity, enc },
+  offList: { name, kind, quantity, enc, consumable },
 });
 
 export const CLASS_KITS: Record<CharacterClass, KitLine[]> = {
@@ -49,7 +54,7 @@ export const CLASS_KITS: Record<CharacterClass, KitLine[]> = {
     p("Long sword", ["long-sword"]),
     p("Crossbow", ["crossbow"]),
     // WW p. 17 sells bolts by the score (20).
-    open("24 bolts", "Weapon", { name: "Bolts", quantity: 24 }),
+    open("24 bolts", "Weapon", { name: "Bolts", quantity: 24, consumable: true }),
     p("Dagger", ["dagger"]),
     p("Chainmail", ["chain-mail"]),
     p("Shield", ["shield"]),
@@ -69,7 +74,7 @@ export const CLASS_KITS: Record<CharacterClass, KitLine[]> = {
     // Wooden or silver (WW p. 17), 0 or 1 unit (WW p. 18).
     open("Holy symbol", "Gear"),
     // Not on the price list.
-    open("Incense", "Gear"),
+    open("Incense", "Gear", { consumable: true }),
     p("Garlic and wolfsbane", ["garlic"], ["wolfsbane"]),
     p("2 small sacks", ["sack-small", 2]),
     p("Mirror", ["mirror"]),
@@ -91,7 +96,7 @@ export const CLASS_KITS: Record<CharacterClass, KitLine[]> = {
     p("Iron rations, 1 week", ["rations-iron"]),
     p("Sling", ["sling"]),
     // WW p. 17 sells iron sling stones by the score (20).
-    open("24 sling bullets", "Weapon", { name: "Sling bullets", quantity: 24 }),
+    open("24 sling bullets", "Weapon", { name: "Sling bullets", quantity: 24, consumable: true }),
     p("Crowbar", ["crowbar"]),
   ],
   "magic-user": [
@@ -127,6 +132,8 @@ export type ClassKitRow = {
   encUnits: number | null;
   catalogKey: string | null;
   classKit: CharacterClass;
+  /** Off the price list and used up in play (`inventory.consumable`). */
+  consumable: boolean;
 };
 
 /**
@@ -139,7 +146,7 @@ export function kitRows(cls: CharacterClass): ClassKitRow[] {
   for (const line of CLASS_KITS[cls]) {
     if ("offList" in line) {
       const o = line.offList;
-      rows.push({ name: o.name, kind: o.kind, quantity: o.quantity, encUnits: o.enc, catalogKey: null, classKit: cls });
+      rows.push({ name: o.name, kind: o.kind, quantity: o.quantity, encUnits: o.enc, catalogKey: null, classKit: cls, consumable: o.consumable });
       continue;
     }
     for (const { key, quantity } of line.items) {
@@ -150,7 +157,7 @@ export function kitRows(cls: CharacterClass): ClassKitRow[] {
       }
       const item = catalogItem(key);
       if (!item) throw new Error(`Kit item ${key} isn't on the price list.`);
-      const row = { name: item.name, kind: kindFor(item.category), quantity, encUnits: item.enc, catalogKey: key, classKit: cls };
+      const row = { name: item.name, kind: kindFor(item.category), quantity, encUnits: item.enc, catalogKey: key, classKit: cls, consumable: false };
       byKey.set(key, row);
       rows.push(row);
     }
