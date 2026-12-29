@@ -66,7 +66,7 @@ Local Postgres for browser testing: any Postgres works; set `DATABASE_URL` plus 
 - `e2e/`: browser checks run by hand against a local build with seeded sessions, never in `npm test` (for example `e2e/spell-staff.mjs`, `e2e/rulings-17-nov.mjs`). A panel in a closed tab is hidden, so a script opens the sheet with `?tab=` or clicks the tab first.
 - `src/lib/sheets.ts` reads uploaded sheets (fillable Planet Eris or OD&D PDF) into a draft; `src/lib/rules/import.ts` checks an imported character and returns `importFlags`. Uploads live in `sheet_uploads` (file kept for Jay, served by `/api/sheets/[id]` to the owner and staff). Imports go straight to "submitted" with `source = 'sheet-import'`, write no rolls, and players can't open the build wizard on them.
 - Pages: `/party`, `/characters/new`, `/characters/import`, `/characters/import/[uploadId]`, `/characters/[id]`, `/characters/[id]/build`, `/rolls`, `/whats-new`, `/account`, `/gm`, `/gm/xp`, `/admin`, `/claim`, `/privacy`.
-- `/whats-new` is the table's changelog, linked in the main navigation. Its entries are data in `src/lib/changelog.ts`, newest first, written for players and Jay; add one there when a change is worth telling the table about.
+- `/whats-new` is the table's changelog, linked in the main navigation. Its entries are data in `src/lib/changelog.ts`, newest first, written for players and Jay. Every new build (a feature, or a change players or Jay will notice) adds an entry there in the same commit, before it is pushed: what changed, where to find it, and the source page for any rule. Pure refactors, tests and fixes nobody would notice need none.
 
 ## Invariants (don't break these)
 
@@ -86,7 +86,7 @@ Local Postgres for browser testing: any Postgres works; set `DATABASE_URL` plus 
 
 ## Deploying
 
-Push to `main` on GitHub and Railway deploys automatically; migrations run at start. Check with `railway deployment list --service web` and `/api/health`. Railway variables: `DATABASE_URL`, `PORT=3000`, `ADMIN_GITHUB_IDS`, `AUTH_URL` (the public https URL; GitHub sign-in fails without it), `AUTH_GITHUB_ID/SECRET`, `AUTH_GOOGLE_ID/SECRET`.
+Before pushing a new build, add its What's new entry (`src/lib/changelog.ts`, see Pages above). Push to `main` on GitHub and Railway deploys automatically; migrations run at start. Check with `railway deployment list --service web` and `/api/health`. Railway variables: `DATABASE_URL`, `PORT=3000`, `ADMIN_GITHUB_IDS`, `AUTH_URL` (the public https URL; GitHub sign-in fails without it), `AUTH_GITHUB_ID/SECRET`, `AUTH_GOOGLE_ID/SECRET`.
 
 Secrets are pasted by Lars, never by an agent. Don't print, log or commit them.
 
