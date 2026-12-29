@@ -5,7 +5,7 @@ import { Logo } from "@/components/Logo";
 import { SchemeSync } from "@/components/SchemeSync";
 import type { CurrentUser } from "@/lib/session";
 
-type Tab = "party" | "rolls" | "gm" | "admin" | "account";
+type Tab = "party" | "rolls" | "news" | "gm" | "admin" | "account";
 
 export function SignOutButton() {
   return (
@@ -66,6 +66,9 @@ export function Nav({ viewer, active, tabbar = true }: { viewer: CurrentUser; ac
             </Link>
             <Link href="/rolls" data-guide="nav-rolls" className={item("rolls")}>
               Roll log
+            </Link>
+            <Link href="/whats-new" className={item("news")}>
+              What&apos;s new
             </Link>
             {staff && (
               <Link href="/gm" data-guide="nav-gm" className={item("gm")}>
@@ -131,6 +134,10 @@ export function Nav({ viewer, active, tabbar = true }: { viewer: CurrentUser; ac
           <Link href="/rolls" data-guide="nav-rolls" className={tab("rolls")} aria-current={active === "rolls" ? "page" : undefined}>
             {dot("rolls")}
             Roll log
+          </Link>
+          <Link href="/whats-new" className={tab("news")} aria-current={active === "news" ? "page" : undefined}>
+            {dot("news")}
+            What&apos;s new
           </Link>
           {staff && (
             <Link href="/gm" data-guide="nav-gm" className={tab("gm")} aria-current={active === "gm" ? "page" : undefined}>

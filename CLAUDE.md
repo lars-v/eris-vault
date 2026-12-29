@@ -65,7 +65,8 @@ Local Postgres for browser testing: any Postgres works; set `DATABASE_URL` plus 
   - The Gear and coins tab has Coins, Encumbrance and Supplies side by side, then the Gear panel (`characters/[id]/GearPanel.tsx`, actions in `characters/gear-actions.ts`). It lists items grouped by `src/lib/gear-groups.ts`, each group with its carried units, flowing into two or three columns as the screen widens. Its Add gear dialog adds several price-list items at once (`addCatalogItems`, all or none); it and the wizard's Choose gear dialog share `characters/PriceList.tsx`.
 - `e2e/`: browser checks run by hand against a local build with seeded sessions, never in `npm test` (for example `e2e/spell-staff.mjs`, `e2e/rulings-17-nov.mjs`). A panel in a closed tab is hidden, so a script opens the sheet with `?tab=` or clicks the tab first.
 - `src/lib/sheets.ts` reads uploaded sheets (fillable Planet Eris or OD&D PDF) into a draft; `src/lib/rules/import.ts` checks an imported character and returns `importFlags`. Uploads live in `sheet_uploads` (file kept for Jay, served by `/api/sheets/[id]` to the owner and staff). Imports go straight to "submitted" with `source = 'sheet-import'`, write no rolls, and players can't open the build wizard on them.
-- Pages: `/party`, `/characters/new`, `/characters/import`, `/characters/import/[uploadId]`, `/characters/[id]`, `/characters/[id]/build`, `/rolls`, `/account`, `/gm`, `/gm/xp`, `/admin`, `/claim`, `/privacy`.
+- Pages: `/party`, `/characters/new`, `/characters/import`, `/characters/import/[uploadId]`, `/characters/[id]`, `/characters/[id]/build`, `/rolls`, `/whats-new`, `/account`, `/gm`, `/gm/xp`, `/admin`, `/claim`, `/privacy`.
+- `/whats-new` is the table's changelog, linked in the main navigation. Its entries are data in `src/lib/changelog.ts`, newest first, written for players and Jay; add one there when a change is worth telling the table about.
 
 ## Invariants (don't break these)
 
