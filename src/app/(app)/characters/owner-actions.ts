@@ -10,10 +10,10 @@ import { can } from "@/lib/roles";
 import { isStaffAccount, requireUser } from "@/lib/session";
 
 /**
- * Who a character belongs to. Jay or an admin offers a character made on a
- * staff account to the players (`offerCharacter`); the first player to take
- * it from its sheet becomes its owner (`takeCharacter`). Jay and admins can
- * also give any character to another account (`giveCharacter`), which is how
+ * Who a character belongs to. Any character on Jay's or an admin's account is
+ * free for a player to take from its sheet (`takeCharacter`), with no offer or
+ * approval first; the first player to take it becomes its owner. Jay and
+ * admins give any character to another account (`giveCharacter`), which is how
  * a character taken by mistake goes back. Not a game rule. Every change goes
  * in the audit log, the player's too.
  */
@@ -43,7 +43,7 @@ async function onSheet(fd: FormData, tab: string | null, impl: (id: string) => P
 
 async function lockCharacter(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], id: string) {
   const [c] = await tx
-    .select({ id: characters.id, name: characters.name, ownerId: characters.ownerId, offeredAt: characters.offeredAt })
+    .select({ id: characters.id, name: characters.name, ownerId: characters.ownerId })
     .from(characters)
     .where(and(eq(characters.id, id), isNull(characters.deletedAt)))
     .for("update");
@@ -56,45 +56,22 @@ async function nameOf(userId: string) {
   return u?.name ?? null;
 }
 
-/** Offers a character on Jay's or an admin's account to the players, or takes the offer back. */
-export async function offerCharacter(formData: FormData) {
-  await onSheet(formData, "gm", async (id) => {
-    const viewer = await requireUser();
-    if (!can.offerCharacter(viewer)) throw new Error("Only Jay and admins offer characters to players.");
-    const offer = formData.get("offer") === "1";
-    await db.transaction(async (tx) => {
-      const c = await lockCharacter(tx, id);
-      if (offer === (c.offeredAt !== null)) return;
-      if (offer && !(await isStaffAccount(c.ownerId))) {
-        throw new Error(`${c.name} belongs to a player. Use Give to move it to someone else.`);
-      }
-      const offeredAt = offer ? new Date() : null;
-      await tx.update(characters).set({ offeredAt, updatedAt: new Date() }).where(eq(characters.id, id));
-      await writeAudit(
-        viewer,
-        {
-          action: offer ? "character.offered" : "character.offer_withdrawn",
-          characterId: id,
-          before: { offeredAt: c.offeredAt },
-          after: { offeredAt },
-        },
-        tx,
-      );
-    });
-  });
-}
-
-/** The signed-in player takes an offered character. Only one player can. */
+/** The signed-in player takes a character on a staff account. The row lock lets only one player have it. */
 export async function takeCharacter(formData: FormData) {
   await onSheet(formData, null, async (id) => {
     const viewer = await requireUser();
     await db.transaction(async (tx) => {
       const c = await lockCharacter(tx, id);
       if (c.ownerId === viewer.userId) throw new Error(`${c.name} is already yours.`);
-      if (!can.takeCharacter(viewer, c)) throw new Error(`${c.name} isn't offered to players any more.`);
+      const ownerIsStaff = await isStaffAccount(c.ownerId);
+      if (!can.takeCharacter(viewer, { ownerId: c.ownerId, ownerIsStaff })) {
+        throw new Error(
+          ownerIsStaff ? "Jay and admins use Give on the GM tab." : `${c.name} belongs to a player now, so it can't be taken.`,
+        );
+      }
       await tx
         .update(characters)
-        .set({ ownerId: viewer.userId, offeredAt: null, updatedAt: new Date() })
+        .set({ ownerId: viewer.userId, updatedAt: new Date() })
         .where(eq(characters.id, id));
       // An uploaded sheet goes with the character, so its new player can open it.
       await tx.update(sheetUploads).set({ ownerId: viewer.userId }).where(eq(sheetUploads.characterId, id));
@@ -104,7 +81,7 @@ export async function takeCharacter(formData: FormData) {
           action: "character.taken",
           characterId: id,
           targetUserId: viewer.userId,
-          before: { ownerId: c.ownerId, ownerName: await nameOf(c.ownerId), offeredAt: c.offeredAt },
+          before: { ownerId: c.ownerId, ownerName: await nameOf(c.ownerId) },
           after: { ownerId: viewer.userId, ownerName: viewer.name },
         },
         tx,
@@ -113,7 +90,7 @@ export async function takeCharacter(formData: FormData) {
   });
 }
 
-/** Jay or an admin gives a character to another account. Any offer ends. */
+/** Jay or an admin gives a character to another account. */
 export async function giveCharacter(formData: FormData) {
   await onSheet(formData, "gm", async (id) => {
     const viewer = await requireUser();
@@ -131,7 +108,7 @@ export async function giveCharacter(formData: FormData) {
       if (c.ownerId === to) throw new Error(`${c.name} already belongs to ${target.name ?? "that account"}.`);
       await tx
         .update(characters)
-        .set({ ownerId: to, offeredAt: null, updatedAt: new Date() })
+        .set({ ownerId: to, updatedAt: new Date() })
         .where(eq(characters.id, id));
       await tx.update(sheetUploads).set({ ownerId: to }).where(eq(sheetUploads.characterId, id));
       await writeAudit(
@@ -140,7 +117,7 @@ export async function giveCharacter(formData: FormData) {
           action: "character.given",
           characterId: id,
           targetUserId: to,
-          before: { ownerId: c.ownerId, ownerName: await nameOf(c.ownerId), offeredAt: c.offeredAt },
+          before: { ownerId: c.ownerId, ownerName: await nameOf(c.ownerId) },
           after: { ownerId: to, ownerName: target.name },
         },
         tx,

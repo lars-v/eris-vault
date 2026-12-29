@@ -49,6 +49,21 @@ function portraitUrl(characterId: string, updatedAt: Date | null) {
 /** The same table again, for the character a minion serves. */
 const masters = alias(characters, "master");
 
+/** Jay's and the admins' accounts: a GM or admin role stored in profiles, or listed on Railway. */
+export async function staffAccountIds(): Promise<Set<string>> {
+  const adminIds = [...parseAdminIds(process.env.ADMIN_GITHUB_IDS)];
+  const [stored, listed] = await Promise.all([
+    db.select({ userId: profiles.userId }).from(profiles).where(inArray(profiles.role, ["gm", "admin"])),
+    adminIds.length
+      ? db
+          .select({ userId: accounts.userId })
+          .from(accounts)
+          .where(and(eq(accounts.provider, "github"), inArray(accounts.providerAccountId, adminIds)))
+      : [],
+  ]);
+  return new Set([...stored, ...listed].map((r) => r.userId));
+}
+
 export async function listCharacters() {
   const rows = await db
     .select({
@@ -64,8 +79,6 @@ export async function listCharacters() {
       deity: characters.deity,
       ownerId: characters.ownerId,
       ownerName: users.name,
-      // Offered to the players by Jay or an admin (characters/owner-actions.ts).
-      offeredAt: characters.offeredAt,
       importFlagCount: characters.importFlags,
       cls: characterClasses.class,
       xp: characterClasses.xp,
@@ -118,11 +131,14 @@ export async function listCharacters() {
         .orderBy(storedSpellEvents.characterId, storedSpellEvents.slot, desc(storedSpellEvents.createdAt))
     : [];
   const changes = await openTempChanges(rows.map((r) => r.id));
+  const staffIds = await staffAccountIds();
   return rows.map((r) => {
     const mine = changes.filter((ch) => ch.characterId === r.id);
     return {
       ...r,
       importFlagCount: r.importFlagCount.length,
+      // On Jay's or an admin's account, so free for a player to take (characters/owner-actions.ts).
+      ownerIsStaff: staffIds.has(r.ownerId),
       portrait: portraitUrl(r.id, r.portraitAt),
       items: gear.filter((g) => g.characterId === r.id),
       staffEvents: staffEvents.filter((e) => e.characterId === r.id),

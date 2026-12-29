@@ -14,11 +14,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         heading: "",
         text: [
-          "Jay can now offer a character he made to the players. It shows as “Free to take” on the party page and on its sheet.",
+          "Any character Jay made is free for a player to take. It shows as “Free to take” on the party page and on its sheet.",
         ],
         points: [
-          "Open the character and press Take this character. It becomes yours to play, like one you made.",
-          "The first player to take it gets it. The offer then ends.",
+          "Open the character and press Take this character. It becomes yours to play, like one you made. No need to ask Jay first.",
+          "The first player to take it gets it. Nobody can take it from you after that.",
           "If you took one by mistake, ask Jay. He can give it to someone else.",
         ],
       },

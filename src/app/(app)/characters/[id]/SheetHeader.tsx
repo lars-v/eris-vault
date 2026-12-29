@@ -79,6 +79,7 @@ export function SheetHeader({
   staff,
   showGrants,
   canSwitch,
+  ownerIsStaff,
   canTake,
 }: {
   c: CharacterSheet;
@@ -91,7 +92,9 @@ export function SheetHeader({
   showGrants: boolean;
   /** An elf may switch class now: the player once approved, Jay and admins once submitted (WW p. 10). */
   canSwitch: boolean;
-  /** Jay or an admin offers this character to the players, and the viewer may take it (owner-actions.ts). */
+  /** The character is on Jay's or an admin's account, so any player may take it (owner-actions.ts). */
+  ownerIsStaff: boolean;
+  /** The viewer is a player who may take it now. */
   canTake: boolean;
 }) {
   const active = c.classes.find((k) => k.active) ?? c.classes[0];
@@ -129,7 +132,7 @@ export function SheetHeader({
             <Chip>{cap(c.status)}</Chip>
           )}
           {imported && <Chip tone="moon">From a sheet</Chip>}
-          {c.offeredAt && <Chip tone="amber">Free to take</Chip>}
+          {ownerIsStaff && <Chip tone="amber">Free to take</Chip>}
           {showGrants && c.grants.length > 0 && (
             <Chip tone="amber">
               {c.grants.length} re-roll{c.grants.length === 1 ? "" : "s"} waiting
@@ -145,11 +148,9 @@ export function SheetHeader({
             </span>
           )}
         </div>
-        {c.offeredAt && (
+        {canTake && (
           <p className="text-sm text-amber">
-            {canTake
-              ? `${c.ownerName ?? "Jay"} offers this character to the players. Take it and it is yours to play.`
-              : "Offered to the players. The first one to take it becomes its player."}
+            {c.ownerName ?? "Jay"} made this character. Take it and it is yours to play.
           </p>
         )}
         {lvl && active && (

@@ -160,10 +160,6 @@ export const characters = pgTable("characters", {
   // The minion's loyalty score (WW p. 15): the master's Charisma bonus when
   // it was assigned, then whatever Jay sets. Set exactly when master_id is.
   loyalty: smallint("loyalty"),
-  // Set while Jay or an admin offers a character made on a staff account to the
-  // players (src/app/(app)/characters/owner-actions.ts). The first player to
-  // take it becomes its owner, and this goes back to null.
-  offeredAt: timestamp("offered_at", { mode: "date" }),
   deletedAt: timestamp("deleted_at", { mode: "date" }),
   createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { mode: "date" }).notNull().defaultNow(),

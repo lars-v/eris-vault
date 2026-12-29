@@ -98,8 +98,8 @@ export default async function CharacterPage({
     canPair ? minionChoices(c, { userId: viewer.userId, staff }) : null,
     books ? rulingsByKey(SPELL_BOOK_RULINGS) : [],
     sheetHistory(c.id),
-    // Who the character belongs to, for the GM tab's Player tool (owner-actions.ts).
-    staff ? isStaffAccount(c.ownerId) : false,
+    // A character on Jay's or an admin's account is free for a player to take (owner-actions.ts).
+    isStaffAccount(c.ownerId),
     staff ? listPeople() : [],
   ]);
   const accounts = people
@@ -254,7 +254,8 @@ export default async function CharacterPage({
               staff={staff}
               showGrants={staff || isOwner}
               canSwitch={canPlay}
-              canTake={can.takeCharacter(viewer, c)}
+              ownerIsStaff={ownerIsStaff}
+              canTake={can.takeCharacter(viewer, { ownerId: c.ownerId, ownerIsStaff })}
             />
 
             {error && (

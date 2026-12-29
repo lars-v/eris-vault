@@ -204,6 +204,13 @@
       "when": 1798516616326,
       "tag": "0028_character_offers",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798518427536,
+      "tag": "0029_drop_character_offers",
+      "breakpoints": true
     }
   ]
 }

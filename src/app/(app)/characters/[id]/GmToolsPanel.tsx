@@ -1,6 +1,6 @@
 import { Panel } from "@/components/ui";
 import { grantReroll, returnToPlayer } from "../actions";
-import { giveCharacter, offerCharacter } from "../owner-actions";
+import { giveCharacter } from "../owner-actions";
 import { SubmitButton } from "./build/forms";
 import type { CharacterSheet } from "./SheetPanels";
 import { StatsEditor } from "./StatsEditor";
@@ -33,7 +33,7 @@ export function GmToolsPanel({
 }: {
   c: CharacterSheet;
   canOverride: boolean;
-  /** The character is on Jay's or an admin's account, so it can be offered to the players. */
+  /** The character is on Jay's or an admin's account, so any player may take it. */
   ownerIsStaff: boolean;
   /** Active accounts the character can be given to. */
   accounts: AccountChoice[];
@@ -48,22 +48,11 @@ export function GmToolsPanel({
         <Tool
           title="Player"
           hint={
-            c.offeredAt
-              ? "Offered to the players. The first one to take it from this sheet becomes its player."
-              : ownerIsStaff
-                ? "Offer the character to the players, or give it to one."
-                : "Give the character to another account."
+            ownerIsStaff
+              ? "On a GM or admin account, so any player can take it from this sheet. Or give it to someone."
+              : "Give the character to another account."
           }
         >
-          {(ownerIsStaff || c.offeredAt) && (
-            <form action={offerCharacter} className="flex flex-wrap gap-2">
-              <input type="hidden" name="id" value={c.id} />
-              <input type="hidden" name="offer" value={c.offeredAt ? "0" : "1"} />
-              <SubmitButton tone="plain" pendingText={c.offeredAt ? "Withdrawing…" : "Offering…"}>
-                {c.offeredAt ? "Withdraw the offer" : "Offer to players"}
-              </SubmitButton>
-            </form>
-          )}
           <form action={giveCharacter} className="flex flex-wrap gap-2">
             <input type="hidden" name="id" value={c.id} />
             <select name="to" aria-label="Give to" defaultValue="" required className={`${field} flex-[1_1_14rem] px-2`}>

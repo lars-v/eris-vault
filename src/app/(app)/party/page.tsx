@@ -26,8 +26,8 @@ export default async function PartyPage({ searchParams }: { searchParams: Promis
   const levelUp = new Set(waiting.map((w) => w.characterId));
   const mineOnly = view === "mine";
   const mine = everyone.filter((c) => c.ownerId === viewer.userId);
-  // Characters Jay or an admin offers to the players: taken from their sheet (characters/owner-actions.ts).
-  const offered = everyone.filter((c) => c.offeredAt !== null && can.takeCharacter(viewer, c));
+  // Characters on Jay's or an admin's account: any player takes one from its sheet (characters/owner-actions.ts).
+  const offered = everyone.filter((c) => can.takeCharacter(viewer, c));
   const sort = parsePartySort(sortParam);
   const party = sortParty(
     (mineOnly ? mine : everyone).map((c) => {
@@ -178,7 +178,7 @@ export default async function PartyPage({ searchParams }: { searchParams: Promis
                         {staff && <Chip tone="moon">{staff}</Chip>}
                         {c.deity && <Chip>{c.deity}</Chip>}
                         {c.masterName && <Chip tone="moon">Minion of {c.masterName}</Chip>}
-                        {c.offeredAt && <Chip tone="amber">Free to take</Chip>}
+                        {c.ownerIsStaff && <Chip tone="amber">Free to take</Chip>}
                       </div>
                     </div>
                   </div>

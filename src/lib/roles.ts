@@ -77,13 +77,12 @@ export const can = {
     v.status === "active" && (isStaff(v) || minion.ownerId === v.userId || master?.ownerId === v.userId),
   // A minion's loyalty after it is assigned: "awarded by the referee" (WW p. 15), so Jay and admins.
   setLoyalty: (v: Viewer) => v.status === "active" && isStaff(v),
-  // Offering a character made on Jay's or an admin's account to the players, and
-  // giving any character to another account: Jay and admins. Audited.
-  offerCharacter: (v: Viewer) => v.status === "active" && isStaff(v),
+  // Giving any character to another account: Jay and admins. Audited.
   giveCharacter: (v: Viewer) => v.status === "active" && isStaff(v),
-  // Taking an offered character: any active account but the one that owns it. Audited.
-  takeCharacter: (v: Viewer, c: { ownerId: string; offeredAt: Date | null }) =>
-    v.status === "active" && c.offeredAt !== null && c.ownerId !== v.userId,
+  // Taking a character that is on Jay's or an admin's account: any active player,
+  // without asking first. Jay and admins use Give instead. Audited.
+  takeCharacter: (v: Viewer, c: { ownerId: string; ownerIsStaff: boolean }) =>
+    v.status === "active" && !isStaff(v) && c.ownerIsStaff && c.ownerId !== v.userId,
   approve: (v: Viewer) => v.status === "active" && isStaff(v),
   editRulings: (v: Viewer) => v.status === "active" && isStaff(v),
   blockAccounts: (v: Viewer) => v.status === "active" && isStaff(v),
