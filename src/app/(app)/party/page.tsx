@@ -26,6 +26,8 @@ export default async function PartyPage({ searchParams }: { searchParams: Promis
   const levelUp = new Set(waiting.map((w) => w.characterId));
   const mineOnly = view === "mine";
   const mine = everyone.filter((c) => c.ownerId === viewer.userId);
+  // Characters Jay or an admin offers to the players: taken from their sheet (characters/owner-actions.ts).
+  const offered = everyone.filter((c) => c.offeredAt !== null && can.takeCharacter(viewer, c));
   const sort = parsePartySort(sortParam);
   const party = sortParty(
     (mineOnly ? mine : everyone).map((c) => {
@@ -78,6 +80,21 @@ export default async function PartyPage({ searchParams }: { searchParams: Promis
         {error && (
           <div role="alert" className="rounded-xl border border-ember-edge bg-ember-wash px-4 py-3 text-sm text-ember">
             {error}
+          </div>
+        )}
+
+        {offered.length > 0 && (
+          <div className="rounded-xl border border-amber-edge px-4 py-3 text-sm text-soft">
+            <span className="text-amber">Free to take: </span>
+            {offered.map((c, i) => (
+              <span key={c.id}>
+                {i > 0 && ", "}
+                <Link href={`/characters/${c.id}`} className="text-lime underline-offset-4 hover:underline">
+                  {c.name}
+                </Link>
+              </span>
+            ))}
+            . Open one and take it to make it yours.
           </div>
         )}
 
@@ -161,6 +178,7 @@ export default async function PartyPage({ searchParams }: { searchParams: Promis
                         {staff && <Chip tone="moon">{staff}</Chip>}
                         {c.deity && <Chip>{c.deity}</Chip>}
                         {c.masterName && <Chip tone="moon">Minion of {c.masterName}</Chip>}
+                        {c.offeredAt && <Chip tone="amber">Free to take</Chip>}
                       </div>
                     </div>
                   </div>

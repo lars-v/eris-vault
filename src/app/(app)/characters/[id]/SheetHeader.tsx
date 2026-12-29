@@ -3,6 +3,7 @@ import { Portrait } from "@/components/Portrait";
 import { Chip } from "@/components/ui";
 import { CLASS_NAMES, noNextLevelText, type cappedLevelFor } from "@/lib/rules/advancement";
 import { approveCharacter, switchClass } from "../actions";
+import { takeCharacter } from "../owner-actions";
 import { SubmitButton } from "./build/forms";
 import { PortraitEditor } from "./PortraitEditor";
 import type { CharacterSheet } from "./SheetPanels";
@@ -78,6 +79,7 @@ export function SheetHeader({
   staff,
   showGrants,
   canSwitch,
+  canTake,
 }: {
   c: CharacterSheet;
   lvl: Level | null;
@@ -89,6 +91,8 @@ export function SheetHeader({
   showGrants: boolean;
   /** An elf may switch class now: the player once approved, Jay and admins once submitted (WW p. 10). */
   canSwitch: boolean;
+  /** Jay or an admin offers this character to the players, and the viewer may take it (owner-actions.ts). */
+  canTake: boolean;
 }) {
   const active = c.classes.find((k) => k.active) ?? c.classes[0];
   // The elf's other class, once its hit points are rolled (Jay's ruling elf-second-class-hp).
@@ -125,6 +129,7 @@ export function SheetHeader({
             <Chip>{cap(c.status)}</Chip>
           )}
           {imported && <Chip tone="moon">From a sheet</Chip>}
+          {c.offeredAt && <Chip tone="amber">Free to take</Chip>}
           {showGrants && c.grants.length > 0 && (
             <Chip tone="amber">
               {c.grants.length} re-roll{c.grants.length === 1 ? "" : "s"} waiting
@@ -140,6 +145,13 @@ export function SheetHeader({
             </span>
           )}
         </div>
+        {c.offeredAt && (
+          <p className="text-sm text-amber">
+            {canTake
+              ? `${c.ownerName ?? "Jay"} offers this character to the players. Take it and it is yours to play.`
+              : "Offered to the players. The first one to take it becomes its player."}
+          </p>
+        )}
         {lvl && active && (
           <div className="lg:hidden">
             <XpBar c={c} xp={active.xp} lvl={lvl} cls={active.class} />
@@ -147,8 +159,14 @@ export function SheetHeader({
         )}
         {canEditPortrait && <PortraitEditor id={c.id} name={c.name} hasPortrait={c.portrait !== null} />}
       </div>
-      {(canBuild || (staff && c.status === "submitted") || switchTo) && (
+      {(canBuild || (staff && c.status === "submitted") || switchTo || canTake) && (
         <div className="flex flex-wrap gap-2">
+          {canTake && (
+            <form action={takeCharacter}>
+              <input type="hidden" name="id" value={c.id} />
+              <SubmitButton pendingText="Taking…">Take this character</SubmitButton>
+            </form>
+          )}
           {switchTo && (
             <form action={switchClass}>
               <input type="hidden" name="id" value={c.id} />

@@ -64,6 +64,8 @@ export async function listCharacters() {
       deity: characters.deity,
       ownerId: characters.ownerId,
       ownerName: users.name,
+      // Offered to the players by Jay or an admin (characters/owner-actions.ts).
+      offeredAt: characters.offeredAt,
       importFlagCount: characters.importFlags,
       cls: characterClasses.class,
       xp: characterClasses.xp,

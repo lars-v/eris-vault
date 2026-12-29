@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Nav } from "@/components/Nav";
-import { getCharacter, minionChoices, rulingsByKey, sheetHistory, sheetsForCharacter, statOverrides } from "@/lib/queries";
+import { getCharacter, listPeople, minionChoices, rulingsByKey, sheetHistory, sheetsForCharacter, statOverrides } from "@/lib/queries";
 import { ABILITIES, abilityModifier } from "@/lib/rules/abilities";
 import { armorClass } from "@/lib/rules/armor";
 import { cappedLevelFor, CLASS_NAMES, countedHpLevel, levelsToRoll, maxLevel } from "@/lib/rules/advancement";
@@ -14,7 +14,7 @@ import { ammoFor, supplyOf } from "@/lib/rules/supplies";
 import { amountsFor, bonusScores } from "@/lib/rules/temporary";
 import { weaponTable } from "@/lib/rules/weapons";
 import { can } from "@/lib/roles";
-import { requireUser } from "@/lib/session";
+import { isStaffAccount, requireUser } from "@/lib/session";
 import { parseTab, sheetTabs } from "@/lib/sheet-tabs";
 import { CombatPanel } from "./CombatPanel";
 import type { PriceRow } from "../PriceList";
@@ -89,7 +89,7 @@ export default async function CharacterPage({
 
   // Minions (WW pp. 12-15): a player pairs their own characters, Jay and admins any two (can.assignMinion).
   const canPair = staff || isOwner;
-  const [sheets, overrides, staffRulings, elfRulings, choices, bookRulings, history] = await Promise.all([
+  const [sheets, overrides, staffRulings, elfRulings, choices, bookRulings, history, ownerIsStaff, people] = await Promise.all([
     staff || isOwner ? sheetsForCharacter(c.id) : [],
     // Who set abilities or maximum hit points by hand. The reason shows to the player and staff.
     c.manualFields.length > 0 ? statOverrides(c.id) : [],
@@ -98,7 +98,13 @@ export default async function CharacterPage({
     canPair ? minionChoices(c, { userId: viewer.userId, staff }) : null,
     books ? rulingsByKey(SPELL_BOOK_RULINGS) : [],
     sheetHistory(c.id),
+    // Who the character belongs to, for the GM tab's Player tool (owner-actions.ts).
+    staff ? isStaffAccount(c.ownerId) : false,
+    staff ? listPeople() : [],
   ]);
+  const accounts = people
+    .filter((p) => p.status === "active")
+    .map((p) => ({ userId: p.userId, name: p.name, role: p.role }));
   // The sheet's changes, each with Undo for whoever made it and for Jay (src/lib/rules/history.ts).
   const canChange = can.editPlayState(viewer, c) || can.editGear(viewer, c);
   const historyRows: HistoryRow[] = history.map((h) => {
@@ -248,6 +254,7 @@ export default async function CharacterPage({
               staff={staff}
               showGrants={staff || isOwner}
               canSwitch={canPlay}
+              canTake={can.takeCharacter(viewer, c)}
             />
 
             {error && (
@@ -436,7 +443,7 @@ export default async function CharacterPage({
           {staff && (
             <TabPanel id="gm">
               {flags}
-              <GmToolsPanel c={c} canOverride={canOverride} />
+              <GmToolsPanel c={c} canOverride={canOverride} ownerIsStaff={ownerIsStaff} accounts={accounts} />
             </TabPanel>
           )}
         </main>

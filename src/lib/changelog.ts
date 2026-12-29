@@ -9,6 +9,23 @@ export type ChangelogEntry = { date: string; title: string; sections: ChangelogS
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-28",
+    title: "Taking a character Jay made",
+    sections: [
+      {
+        heading: "",
+        text: [
+          "Jay can now offer a character he made to the players. It shows as “Free to take” on the party page and on its sheet.",
+        ],
+        points: [
+          "Open the character and press Take this character. It becomes yours to play, like one you made.",
+          "The first player to take it gets it. The offer then ends.",
+          "If you took one by mistake, ask Jay. He can give it to someone else.",
+        ],
+      },
+    ],
+  },
+  {
+    date: "2026-12-28",
     title: "Changing scores and undoing changes",
     sections: [
       {

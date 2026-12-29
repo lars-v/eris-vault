@@ -33,6 +33,13 @@ export async function isRailwayAdmin(userId: string): Promise<boolean> {
   return rows.length > 0;
 }
 
+/** True for Jay's and the admins' accounts: a GM or admin role stored here, or listed on Railway. */
+export async function isStaffAccount(userId: string): Promise<boolean> {
+  const [p] = await db.select({ role: profiles.role }).from(profiles).where(eq(profiles.userId, userId)).limit(1);
+  if (p?.role === "gm" || p?.role === "admin") return true;
+  return isRailwayAdmin(userId);
+}
+
 /** Data access layer: the one place pages and actions learn who is asking. */
 export async function getCurrentUser(): Promise<CurrentUser | null> {
   const session = await auth();

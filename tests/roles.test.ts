@@ -28,6 +28,23 @@ describe("who can do what (plan: Who can do what)", () => {
     expect(can.viewSheet(other)).toBe(true);
     expect(can.viewSheet(blocked)).toBe(false);
   });
+  it("any other active account takes an offered character; nobody takes one that isn't offered", () => {
+    const offered = { ownerId: "jay", offeredAt: new Date("2026-12-28") };
+    const kept = { ownerId: "jay", offeredAt: null };
+    expect(can.takeCharacter(player, offered)).toBe(true);
+    expect(can.takeCharacter(admin, offered)).toBe(true);
+    expect(can.takeCharacter(gm, offered)).toBe(false);
+    expect(can.takeCharacter(blocked, offered)).toBe(false);
+    expect(can.takeCharacter(player, kept)).toBe(false);
+  });
+  it("only Jay and admins offer characters or give them to someone else", () => {
+    expect(can.offerCharacter(gm)).toBe(true);
+    expect(can.offerCharacter(admin)).toBe(true);
+    expect(can.offerCharacter(player)).toBe(false);
+    expect(can.giveCharacter(gm)).toBe(true);
+    expect(can.giveCharacter(player)).toBe(false);
+    expect(can.giveCharacter({ ...gm, status: "blocked" })).toBe(false);
+  });
   it("owners edit play state; others can't", () => {
     expect(can.editPlayState(player, own)).toBe(true);
     expect(can.editPlayState(other, own)).toBe(false);
