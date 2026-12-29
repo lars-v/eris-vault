@@ -40,4 +40,48 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
     footer: "All of this works on approved characters.",
   },
+  {
+    date: "2026-12-28",
+    title: "Spellbooks and prayer scrolls",
+    sections: [
+      {
+        heading: "",
+        text: [
+          "Magic-users and clerics pay for the book or prayer scroll of each new level of spells (WW p. 25, Jay's ruling). Magic-users usually buy tomes from a higher level magic-user. Clerics make an offering to their church or temple.",
+        ],
+        points: [
+          "1st level spells: 2,000 gp",
+          "2nd level spells: 4,000 gp",
+          "3rd level spells: 8,000 gp",
+          "4th level spells: 16,000 gp",
+          "5th level spells: 32,000 gp",
+          "6th level spells: 64,000 gp",
+        ],
+      },
+      {
+        heading: "",
+        text: [
+          "A magic-user starts with the 1st-level spellbook. A cleric buys the complete 1st-level prayer scroll on reaching 2nd level.",
+        ],
+      },
+      {
+        heading: "On the sheet",
+        points: [
+          "The Spells tab says in amber when a book or scroll is still to buy. The card at the top of the tab lists each one and what it costs.",
+          "Pay takes the gold and puts the book in your gear. Each spellbook weighs 1 unit. Prayer scrolls weigh nothing (Jay's ruling).",
+          "When you reach a new level, the level-up box names any new book and its cost.",
+          "Paid in treasure, or found a book? Ask Jay to add it without taking gold.",
+        ],
+      },
+      {
+        heading: "Still up to Jay",
+        points: [
+          "Whether you can cast a level's spells before you have its book. For now it's only a reminder.",
+          "Whether elves pay. An elf needs no tome (WW p. 10), so for now elves aren't asked.",
+          "Whether books for levels you started with, or reached before today, are owed. For now they are listed.",
+        ],
+      },
+    ],
+    footer: "Paying works on approved characters.",
+  },
 ];
