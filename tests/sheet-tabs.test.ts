@@ -5,6 +5,8 @@ const facts = (extra: Partial<SheetTabFacts> = {}): SheetTabFacts => ({
   spells: false,
   levels: true,
   levelUp: false,
+  booksOwed: 0,
+  scrolls: false,
   notes: true,
   minions: false,
   gm: false,
@@ -41,6 +43,13 @@ describe("sheet tabs", () => {
   it("marks a level waiting to be rolled", () => {
     expect(sheetTabs(facts({ levelUp: true })).find((t) => t.id === "levels")).toMatchObject({ note: "Level up", tone: "amber" });
     expect(sheetTabs(facts()).find((t) => t.id === "levels")?.note).toBeUndefined();
+  });
+
+  it("names books or prayer scrolls still to buy on the spells tab (WW p. 25)", () => {
+    const spells = (f: Partial<SheetTabFacts>) => sheetTabs(facts({ spells: true, ...f })).find((t) => t.id === "spells");
+    expect(spells({ booksOwed: 1 })).toMatchObject({ note: "book to buy", tone: "amber" });
+    expect(spells({ booksOwed: 2, scrolls: true })).toMatchObject({ note: "2 scrolls to buy", tone: "amber" });
+    expect(spells({})?.note).toBeUndefined();
   });
 
   it("names minions on the notes tab when the panel shows", () => {

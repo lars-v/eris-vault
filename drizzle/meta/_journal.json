@@ -183,6 +183,13 @@
       "when": 1797906389566,
       "tag": "0025_supplies",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798507807900,
+      "tag": "0026_spell_books",
+      "breakpoints": true
     }
   ]
 }

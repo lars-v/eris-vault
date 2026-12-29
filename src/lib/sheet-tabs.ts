@@ -26,6 +26,10 @@ export type SheetTabFacts = {
   levels: boolean;
   /** A class has a new level whose hit points wait to be rolled. */
   levelUp: boolean;
+  /** Spellbooks or prayer scrolls still to buy for the levels of spells reached (WW p. 25). */
+  booksOwed: number;
+  /** A cleric's are prayer scrolls, a magic-user's spellbooks. */
+  scrolls: boolean;
   /** Notes, minions, an uploaded sheet or import flags to show under Notes. */
   notes: boolean;
   /** The minions panel shows, so the tab names it. */
@@ -42,7 +46,14 @@ export type SheetTabFacts = {
 export function sheetTabs(f: SheetTabFacts): SheetTab[] {
   const tabs: (SheetTab | false)[] = [
     { id: "play", label: "Play", short: "Play" },
-    f.spells && { id: "spells", label: "Spells", short: "Spells" },
+    f.spells && {
+      id: "spells",
+      label: "Spells",
+      short: "Spells",
+      ...(f.booksOwed > 0
+        ? { note: `${f.booksOwed > 1 ? `${f.booksOwed} ` : ""}${f.scrolls ? "scroll" : "book"}${f.booksOwed > 1 ? "s" : ""} to buy`, tone: "amber" as const }
+        : {}),
+    },
     { id: "gear", label: "Gear and coins", short: "Gear", note: String(f.items) },
     f.levels && { id: "levels", label: "Levels", short: "Levels", ...(f.levelUp ? { note: "Level up", tone: "amber" as const } : {}) },
     f.notes && { id: "notes", label: f.minions ? "Notes and minions" : "Notes", short: "Notes" },

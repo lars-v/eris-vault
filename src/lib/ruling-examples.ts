@@ -279,6 +279,25 @@ export const RULING_EXAMPLES: Record<string, RulingExample[]> = {
     },
     { answer: "A part-used pack weighs half its units, rounded up, once half or more of it is gone." },
   ],
+  "spell-book-before-casting": [
+    { answer: "Yes. The book is a reminder only; spells per day still follow WW pp. 7-8.", basis: NOW },
+    {
+      answer: "No. Spells of a level can't be prepared until its book or prayer scroll is in the gear.",
+      basis: "WW p. 25: spells \"require voluminous written formulae\"",
+    },
+  ],
+  "elf-spell-books": [
+    { answer: "No. An elf learns new spells by study and pays nothing.", basis: NOW },
+    { answer: "Yes. An elf pays the WW p. 25 cost for each new level of magic-user spells, but carries no book.", basis: "WW p. 10: no physical tome" },
+    { answer: "Yes. An elf pays and carries a book like any magic-user." },
+  ],
+  "starting-spell-books": [
+    { answer: "They owe them. Every level of spells is paid for, at creation too.", basis: NOW },
+    { answer: "New characters start with the books and scrolls for their starting level. Levels gained in play are paid for." },
+    {
+      answer: "New characters start with the books and scrolls for their starting level, and so does every character for the levels reached before 28 Dec 2026.",
+    },
+  ],
 };
 
 /** Trims Jay's answer and checks it fits. Throws a message the form shows. */

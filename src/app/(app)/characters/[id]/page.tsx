@@ -3,9 +3,10 @@ import { Nav } from "@/components/Nav";
 import { getCharacter, minionChoices, rulingsByKey, sheetsForCharacter, statOverrides } from "@/lib/queries";
 import { ABILITIES, abilityModifier } from "@/lib/rules/abilities";
 import { armorClass } from "@/lib/rules/armor";
-import { cappedLevelFor, CLASS_NAMES, countedHpLevel, levelsToRoll } from "@/lib/rules/advancement";
+import { cappedLevelFor, CLASS_NAMES, countedHpLevel, levelsToRoll, maxLevel } from "@/lib/rules/advancement";
 import { CATALOG, catalogItem, classAllows, type Wielder } from "@/lib/rules/equipment";
 import { overrideOpen, playStateOpen } from "@/lib/rules/overrides";
+import { nextSpellBook, spellBookState } from "@/lib/rules/spell-books";
 import { castsSpells } from "@/lib/rules/spells";
 import { staffCapacity } from "@/lib/rules/staff";
 import { ammoFor, supplyOf } from "@/lib/rules/supplies";
@@ -25,6 +26,7 @@ import { CoinsPanel, EnergyDrainPanel, HitPointsPanel, TemporaryChangesPanel } f
 import { SheetHeader } from "./SheetHeader";
 import { AbilitiesPanel, ELF_RULINGS, EncumbrancePanel, ImportFlagsPanel, RacePanel, RollsPanel, UploadedSheetsPanel } from "./SheetPanels";
 import { PhoneTabBar, SheetTabs, TabBar, TabPanel, TabsAnchor } from "./SheetTabs";
+import { SPELL_BOOK_RULINGS, SpellBooksPanel } from "./SpellBooksPanel";
 import { SpellsPanel } from "./SpellsPanel";
 import { SpellStaffPanel, STAFF_RULINGS } from "./SpellStaffPanel";
 import { SuppliesPanel } from "./SuppliesPanel";
@@ -77,15 +79,22 @@ export default async function CharacterPage({
   const inPlay = c.status === "submitted" || c.status === "approved";
   const showTemp = inPlay && (canPlay || c.tempChanges.length > 0);
 
+  // Spellbooks and prayer scrolls for each level of spells (WW p. 25, Jay's ruling spell-book-costs).
+  const casterClass = active && lvl && castsSpells(active.class) ? active.class : null;
+  const books =
+    casterClass && lvl ? spellBookState(c.race, casterClass, lvl.level, b.wis, c.items.map((i) => i.spellBookLevel)) : null;
+  const nextBook = casterClass && lvl ? nextSpellBook(c.race, casterClass, lvl.level, b.wis, maxLevel(c.race, casterClass)) : null;
+
   // Minions (WW pp. 12-15): a player pairs their own characters, Jay and admins any two (can.assignMinion).
   const canPair = staff || isOwner;
-  const [sheets, overrides, staffRulings, elfRulings, choices] = await Promise.all([
+  const [sheets, overrides, staffRulings, elfRulings, choices, bookRulings] = await Promise.all([
     staff || isOwner ? sheetsForCharacter(c.id) : [],
     // Who set abilities or maximum hit points by hand. The reason shows to the player and staff.
     c.manualFields.length > 0 ? statOverrides(c.id) : [],
     showStaff ? rulingsByKey(STAFF_RULINGS) : [],
     c.race === "elf" ? rulingsByKey(ELF_RULINGS) : [],
     canPair ? minionChoices(c, { userId: viewer.userId, staff }) : null,
+    books ? rulingsByKey(SPELL_BOOK_RULINGS) : [],
   ]);
   const showMinions = hasMinionPanel(c, choices);
   const minionRulings = showMinions ? await rulingsByKey(MINION_RULINGS) : [];
@@ -151,6 +160,22 @@ export default async function CharacterPage({
     why: limitFor(i.key),
   }));
 
+  const bookPanel =
+    casterClass && books ? (
+      <SpellBooksPanel
+        id={c.id}
+        cls={casterClass}
+        isElf={c.race === "elf"}
+        state={books}
+        next={nextBook}
+        gp={c.coinsGp}
+        canBuy={canPlay}
+        staff={staff}
+        rulings={bookRulings}
+      />
+    ) : null;
+  const booksFirst = Boolean(books && books.owed.length > 0);
+
   // Import flags are for Jay's review: at the top of Play for him and the player while the
   // character waits on him. Jay always has them on his own tab; everyone else under Notes otherwise.
   const flags = c.importFlags.length > 0 ? <ImportFlagsPanel flags={c.importFlags} /> : null;
@@ -177,6 +202,9 @@ export default async function CharacterPage({
     spells: showSpells,
     levels: showLevels,
     levelUp,
+    // Books still to buy, while the character is in play (the panel's Pay button opens then too).
+    booksOwed: inPlay ? (books?.owed.length ?? 0) : 0,
+    scrolls: casterClass === "cleric",
     notes: showNotes || showMinions || sheets.length > 0 || flagsInNotes,
     minions: showMinions,
     gm: staff,
@@ -300,6 +328,8 @@ export default async function CharacterPage({
 
           {/* The day's spells beside the spellbook or list, then the spell staff. */}
           <TabPanel id="spells">
+            {/* Books still to buy come first, so the player sees what is owed. */}
+            {booksFirst && bookPanel}
             {active && lvl && castsSpells(active.class) && (
               <SpellsPanel
                 id={c.id}
@@ -312,6 +342,7 @@ export default async function CharacterPage({
                 alignment={c.alignment}
               />
             )}
+            {!booksFirst && bookPanel}
             {showStaff && (
               <SpellStaffPanel
                 id={c.id}

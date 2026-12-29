@@ -1,6 +1,7 @@
 import type { Alignment, CharacterClass, Race } from "@/db/schema";
 import { CLASS_NAMES, levelFor, levelRow, maxLevel, NAME_LEVEL_HP, TOP_LEVEL } from "./advancement";
 import { combatRows } from "./combat";
+import { newSpellBookLevels, spellBookCost, spellBookName, spellBookSeller } from "./spell-books";
 import { castsSpells, spellSlots } from "./spells";
 import { thiefSkills } from "./thief";
 import { canAffectUndead, formatTurn, turningRow } from "./turning";
@@ -43,13 +44,18 @@ export function levelUp(input: LevelUpInput, from: number, to: number): LevelUp 
   if (castsSpells(cls)) {
     const was = spellSlots(cls, from, wis);
     const now = spellSlots(cls, to, wis);
-    // A new spell level needs no book or scroll: a cleric has every cleric spell
-    // (ruling cleric-all-spells), and a magic-user adds spells to the spellbook
-    // at any time, at no cost (ruling magic-user-spellbook).
     now.forEach((n, i) => {
       if (n === was[i]) return;
       changes.push({ label: `${ordinal(i + 1)}-level spells per day`, before: String(was[i]), after: String(n), source: book });
     });
+    // A new level of spells has its book or prayer scroll to buy (WW p. 25,
+    // Jay's ruling spell-book-costs). Whether casting waits for it is pending.
+    for (const l of newSpellBookLevels(race, cls, from, to, wis)) {
+      const cost = spellBookCost(l);
+      notes.push({
+        text: `${spellBookName(cls, l)}: ${cost === null ? "WW p. 25 prints no cost, ask Jay" : `${cost.toLocaleString("en-US")} gp`}. ${spellBookSeller(cls)} Pay for it on the Spells tab.`,
+      });
+    }
   }
 
   // To hit (WW pp. 19-20).

@@ -104,22 +104,27 @@ describe("levelUp", () => {
   it("leaves out to-hit when the row doesn't move", () => {
     expect(find(levelUp(human("cleric"), 1, 2), "Roll to hit AC 9")).toBeUndefined();
   });
-  it("names a new spell level for a magic-user, with no book to buy (ruling magic-user-spellbook)", () => {
+  it("names a new spell level for a magic-user, and the spellbook it costs (WW p. 25, ruling spell-book-costs)", () => {
     const u = levelUp(human("magic-user"), 2, 3);
     expect(find(u, "2nd-level spells per day")).toMatchObject({ before: "0", after: "1" });
     expect(find(u, "1st-level spells per day")).toMatchObject({ before: "2", after: "3" });
-    expect(u.notes.some((n) => n.text.includes("spellbook"))).toBe(false);
+    expect(u.notes.map((n) => n.text)).toEqual([expect.stringContaining("Spellbook (2nd level spells): 4,000 gp.")]);
+    // No new level of spells, no book.
+    expect(levelUp(human("magic-user"), 3, 4).notes).toEqual([]);
   });
-  it("sends an elf to no mental book study either", () => {
+  it("asks nothing of an elf (pending elf-spell-books)", () => {
     const u = levelUp({ ...human("magic-user"), race: "elf" }, 2, 3);
-    expect(u.notes.some((n) => n.text.includes("mental book"))).toBe(false);
+    expect(u.notes).toEqual([]);
   });
-  it("gives a cleric new spells per day but no scroll to fetch (ruling cleric-all-spells)", () => {
+  it("names the complete 1st-level prayer scroll at 2nd level, and the 2nd-level one at 4th", () => {
     const u = levelUp(human("cleric"), 1, 2);
-    expect(u.notes.some((n) => n.text.includes("prayer scroll"))).toBe(false);
+    expect(u.notes.map((n) => n.text)).toEqual([expect.stringContaining("Prayer scroll (1st level spells): 2,000 gp.")]);
+    expect(u.notes[0].text).toContain("offering");
     expect(find(u, "1st-level spells per day")).toMatchObject({ before: "0", after: "1" });
     const v = levelUp(human("cleric"), 3, 4);
-    expect(v.notes.some((n) => n.text.includes("prayer scroll"))).toBe(false);
+    expect(v.notes.map((n) => n.text)).toEqual([expect.stringContaining("Prayer scroll (2nd level spells): 4,000 gp.")]);
+    // A jump over several levels names every scroll.
+    expect(levelUp(human("cleric"), 1, 5).notes.filter((n) => n.text.includes("Prayer scroll"))).toHaveLength(3);
   });
   it("lists turning changes for a lawful cleric", () => {
     const u = levelUp(human("cleric"), 3, 4);

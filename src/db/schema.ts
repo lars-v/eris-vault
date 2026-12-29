@@ -232,9 +232,13 @@ export const inventory = pgTable("inventory", {
   // An item off the price list that is used up in play, counted one piece per
   // item. Price-list items get this from SUPPLIES instead.
   consumable: boolean("consumable").notNull().default(false),
+  // A spellbook or prayer scroll bought for a level of spells (WW p. 25,
+  // src/lib/rules/spell-books.ts): the spell level it holds. Null otherwise.
+  spellBookLevel: smallint("spell_book_level"),
 }, (t) => [
   uniqueIndex("inventory_one_spell_focus").on(t.characterId).where(sql`${t.isSpellFocus}`),
   check("inventory_used_range", sql`${t.used} >= 0`),
+  check("inventory_spell_book_level_range", sql`${t.spellBookLevel} between 1 and 9`),
 ]);
 
 export type RollPurpose = "abilities" | "hp" | "gold" | "level-hp" | "dark-sight" | "magic-item" | "play";

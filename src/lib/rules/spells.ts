@@ -26,6 +26,10 @@ import { abilityModifier } from "./abilities";
  *     limit. A spell removed while prepared stays prepared that day. It sets
  *     aside WW p. 25 (spellbooks bought one spell level at a time) and WW p. 10
  *     (an elf's "mental" book grown by study).
+ *   Jay's ruling spell-book-costs (28 Dec 2026) brings back the WW p. 25 cost
+ *   of each new level's book or prayer scroll (src/lib/rules/spell-books.ts).
+ *   Whether spells of a level wait for the book is pending
+ *   (spell-book-before-casting), so preparing doesn't depend on it.
  *   Spells per day (WW pp. 5, 7, 8) are unchanged, so a caster still prepares
  *   only at spell levels they have slots for.
  *
