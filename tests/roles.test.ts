@@ -28,14 +28,16 @@ describe("who can do what (plan: Who can do what)", () => {
     expect(can.viewSheet(other)).toBe(true);
     expect(can.viewSheet(blocked)).toBe(false);
   });
-  it("players take a character on Jay's or an admin's account; not a player's, and Jay and admins use Give", () => {
-    const jays = { ownerId: "jay", ownerIsStaff: true };
-    const others = { ownerId: "p2", ownerIsStaff: false };
+  it("players take a character on Jay's account; not an admin's or a player's, and Jay and admins use Give", () => {
+    const jays = { ownerId: "jay", ownerIsGm: true };
+    const others = { ownerId: "p2", ownerIsGm: false };
+    const lars = { ownerId: "lars", ownerIsGm: false };
     expect(can.takeCharacter(player, jays)).toBe(true);
     expect(can.takeCharacter(player, others)).toBe(false);
+    expect(can.takeCharacter(player, lars)).toBe(false);
     expect(can.takeCharacter(blocked, jays)).toBe(false);
     expect(can.takeCharacter(gm, jays)).toBe(false);
-    expect(can.takeCharacter(admin, { ownerId: "jay", ownerIsStaff: true })).toBe(false);
+    expect(can.takeCharacter(admin, { ownerId: "jay", ownerIsGm: true })).toBe(false);
   });
   it("only Jay and admins give a character to someone else", () => {
     expect(can.giveCharacter(gm)).toBe(true);

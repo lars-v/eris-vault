@@ -1,5 +1,6 @@
 // Browser check for taking characters Jay made (characters/owner-actions.ts): a
-// character on Jay's account is free to take with no offer first, players see it
+// character on Jay's account is free to take with no offer first (one on an
+// admin's account isn't), players see it
 // on /party and on its sheet, the first to take it becomes its player, nobody
 // takes it from that player, Jay can give it to another account, two players
 // taking at once leave one owner, and every change is audited. Not part of
@@ -37,6 +38,14 @@ const [{ id }] = await sql`
   select 'E2E Foundling', 'u-jay', ${list} from characters where id = ${source.id} returning id`;
 await sql`insert into character_classes (character_id, class, xp, active, base_hp_level, hp_max, hp_current)
           values (${id}, 'fighting-man', 0, true, 1, 8, 8)`;
+// One on an admin's account too: only characters Jay made are free to take.
+await sql`insert into "user" (id, name) values ('u-e2e-admin', 'E2E Admin') on conflict do nothing`;
+await sql`insert into profiles (user_id, role) values ('u-e2e-admin', 'admin') on conflict (user_id) do update set role = 'admin'`;
+const [{ id: adminsId }] = await sql`
+  insert into characters (name, owner_id, ${list})
+  select 'E2E Admins Own', 'u-e2e-admin', ${list} from characters where id = ${source.id} returning id`;
+await sql`insert into character_classes (character_id, class, xp, active, base_hp_level, hp_max, hp_current)
+          values (${adminsId}, 'fighting-man', 0, true, 1, 8, 8)`;
 
 const browser = await chromium.launch();
 const errors = [];
@@ -82,6 +91,13 @@ try {
   await pat.getByRole("link", { name: "E2E Foundling" }).first().click();
   await take(pat).waitFor();
   assert.match(await pat.locator("header").first().textContent(), /Jay made this character/);
+  await pat.goto(`${BASE}/party`);
+  assert.doesNotMatch(await pat.locator("main").textContent(), /Free to take: [^.]*E2E Admins Own/);
+  await pat.goto(`${BASE}/characters/${adminsId}`);
+  assert.doesNotMatch(await pat.locator("header").first().textContent(), /Free to take/);
+  assert.equal(await take(pat).count(), 0, "a character on an admin's account isn't free to take");
+  await pat.goto(`${BASE}/characters/${id}`);
+  await take(pat).waitFor();
   await shot(pat, "offers-player");
 
   // 2. Jay sees the chip but no Take button; he has Give.
@@ -116,7 +132,7 @@ try {
   const owner = (await row()).owner_id;
   assert.ok(owner === "u-pat" || owner === "u-sam");
   const loser = owner === "u-pat" ? sam : pat;
-  await until(async () => /belongs to a player now/.test(await loser.locator("body").textContent()), "the refusal");
+  await until(async () => /Only characters Jay made can be taken/.test(await loser.locator("body").textContent()), "the refusal");
 
   // 6. Every change is audited, the players' too.
   const log = await actions();
@@ -127,6 +143,6 @@ try {
   console.log("character offers ok");
 } finally {
   await browser.close();
-  await sql`update characters set deleted_at = now() where id = ${id}`;
+  await sql`update characters set deleted_at = now() where id in (${id}, ${adminsId})`;
   await sql.end();
 }

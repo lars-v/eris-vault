@@ -79,10 +79,11 @@ export const can = {
   setLoyalty: (v: Viewer) => v.status === "active" && isStaff(v),
   // Giving any character to another account: Jay and admins. Audited.
   giveCharacter: (v: Viewer) => v.status === "active" && isStaff(v),
-  // Taking a character that is on Jay's or an admin's account: any active player,
-  // without asking first. Jay and admins use Give instead. Audited.
-  takeCharacter: (v: Viewer, c: { ownerId: string; ownerIsStaff: boolean }) =>
-    v.status === "active" && !isStaff(v) && c.ownerIsStaff && c.ownerId !== v.userId,
+  // Taking a character that is on Jay's (the GM's) account: any active player,
+  // without asking first. Not one on an admin's account. Jay and admins use Give
+  // instead. Audited.
+  takeCharacter: (v: Viewer, c: { ownerId: string; ownerIsGm: boolean }) =>
+    v.status === "active" && !isStaff(v) && c.ownerIsGm && c.ownerId !== v.userId,
   approve: (v: Viewer) => v.status === "active" && isStaff(v),
   editRulings: (v: Viewer) => v.status === "active" && isStaff(v),
   blockAccounts: (v: Viewer) => v.status === "active" && isStaff(v),

@@ -28,13 +28,13 @@ export type AccountChoice = { userId: string; name: string | null; role: "player
 export function GmToolsPanel({
   c,
   canOverride,
-  ownerIsStaff,
+  ownerIsGm,
   accounts,
 }: {
   c: CharacterSheet;
   canOverride: boolean;
-  /** The character is on Jay's or an admin's account, so any player may take it. */
-  ownerIsStaff: boolean;
+  /** The character is on Jay's (the GM's) account, so any player may take it. */
+  ownerIsGm: boolean;
   /** Active accounts the character can be given to. */
   accounts: AccountChoice[];
 }) {
@@ -48,8 +48,8 @@ export function GmToolsPanel({
         <Tool
           title="Player"
           hint={
-            ownerIsStaff
-              ? "On a GM or admin account, so any player can take it from this sheet. Or give it to someone."
+            ownerIsGm
+              ? "On Jay's account, so any player can take it from this sheet. Or give it to someone."
               : "Give the character to another account."
           }
         >

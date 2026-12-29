@@ -49,11 +49,11 @@ function portraitUrl(characterId: string, updatedAt: Date | null) {
 /** The same table again, for the character a minion serves. */
 const masters = alias(characters, "master");
 
-/** Jay's and the admins' accounts: a GM or admin role stored in profiles, or listed on Railway. */
-export async function staffAccountIds(): Promise<Set<string>> {
+/** Jay's account: the GM role stored in profiles, and not an admin listed on Railway (like isGmAccount). */
+export async function gmAccountIds(): Promise<Set<string>> {
   const adminIds = [...parseAdminIds(process.env.ADMIN_GITHUB_IDS)];
-  const [stored, listed] = await Promise.all([
-    db.select({ userId: profiles.userId }).from(profiles).where(inArray(profiles.role, ["gm", "admin"])),
+  const [gms, listed] = await Promise.all([
+    db.select({ userId: profiles.userId }).from(profiles).where(eq(profiles.role, "gm")),
     adminIds.length
       ? db
           .select({ userId: accounts.userId })
@@ -61,7 +61,8 @@ export async function staffAccountIds(): Promise<Set<string>> {
           .where(and(eq(accounts.provider, "github"), inArray(accounts.providerAccountId, adminIds)))
       : [],
   ]);
-  return new Set([...stored, ...listed].map((r) => r.userId));
+  const admins = new Set(listed.map((r) => r.userId));
+  return new Set(gms.map((r) => r.userId).filter((id) => !admins.has(id)));
 }
 
 export async function listCharacters() {
@@ -131,14 +132,14 @@ export async function listCharacters() {
         .orderBy(storedSpellEvents.characterId, storedSpellEvents.slot, desc(storedSpellEvents.createdAt))
     : [];
   const changes = await openTempChanges(rows.map((r) => r.id));
-  const staffIds = await staffAccountIds();
+  const gmIds = await gmAccountIds();
   return rows.map((r) => {
     const mine = changes.filter((ch) => ch.characterId === r.id);
     return {
       ...r,
       importFlagCount: r.importFlagCount.length,
-      // On Jay's or an admin's account, so free for a player to take (characters/owner-actions.ts).
-      ownerIsStaff: staffIds.has(r.ownerId),
+      // On Jay's account, so free for a player to take (characters/owner-actions.ts).
+      ownerIsGm: gmIds.has(r.ownerId),
       portrait: portraitUrl(r.id, r.portraitAt),
       items: gear.filter((g) => g.characterId === r.id),
       staffEvents: staffEvents.filter((e) => e.characterId === r.id),

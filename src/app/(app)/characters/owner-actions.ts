@@ -7,10 +7,10 @@ import { db } from "@/db";
 import { characters, profiles, sheetUploads, users } from "@/db/schema";
 import { writeAudit } from "@/lib/audit";
 import { can } from "@/lib/roles";
-import { isStaffAccount, requireUser } from "@/lib/session";
+import { isGmAccount, requireUser } from "@/lib/session";
 
 /**
- * Who a character belongs to. Any character on Jay's or an admin's account is
+ * Who a character belongs to. Any character on Jay's (the GM's) account is
  * free for a player to take from its sheet (`takeCharacter`), with no offer or
  * approval first; the first player to take it becomes its owner. Jay and
  * admins give any character to another account (`giveCharacter`), which is how
@@ -56,17 +56,19 @@ async function nameOf(userId: string) {
   return u?.name ?? null;
 }
 
-/** The signed-in player takes a character on a staff account. The row lock lets only one player have it. */
+/** The signed-in player takes a character on Jay's account. The row lock lets only one player have it. */
 export async function takeCharacter(formData: FormData) {
   await onSheet(formData, null, async (id) => {
     const viewer = await requireUser();
     await db.transaction(async (tx) => {
       const c = await lockCharacter(tx, id);
       if (c.ownerId === viewer.userId) throw new Error(`${c.name} is already yours.`);
-      const ownerIsStaff = await isStaffAccount(c.ownerId);
-      if (!can.takeCharacter(viewer, { ownerId: c.ownerId, ownerIsStaff })) {
+      const ownerIsGm = await isGmAccount(c.ownerId);
+      if (!can.takeCharacter(viewer, { ownerId: c.ownerId, ownerIsGm })) {
         throw new Error(
-          ownerIsStaff ? "Jay and admins use Give on the GM tab." : `${c.name} belongs to a player now, so it can't be taken.`,
+          ownerIsGm
+            ? "Jay and admins use Give on the GM tab."
+            : `Only characters Jay made can be taken. ${c.name} belongs to ${(await nameOf(c.ownerId)) ?? "someone else"}.`,
         );
       }
       await tx

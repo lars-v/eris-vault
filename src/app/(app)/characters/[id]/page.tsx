@@ -14,7 +14,7 @@ import { ammoFor, supplyOf } from "@/lib/rules/supplies";
 import { amountsFor, bonusScores } from "@/lib/rules/temporary";
 import { weaponTable } from "@/lib/rules/weapons";
 import { can } from "@/lib/roles";
-import { isStaffAccount, requireUser } from "@/lib/session";
+import { isGmAccount, requireUser } from "@/lib/session";
 import { parseTab, sheetTabs } from "@/lib/sheet-tabs";
 import { CombatPanel } from "./CombatPanel";
 import type { PriceRow } from "../PriceList";
@@ -89,7 +89,7 @@ export default async function CharacterPage({
 
   // Minions (WW pp. 12-15): a player pairs their own characters, Jay and admins any two (can.assignMinion).
   const canPair = staff || isOwner;
-  const [sheets, overrides, staffRulings, elfRulings, choices, bookRulings, history, ownerIsStaff, people] = await Promise.all([
+  const [sheets, overrides, staffRulings, elfRulings, choices, bookRulings, history, ownerIsGm, people] = await Promise.all([
     staff || isOwner ? sheetsForCharacter(c.id) : [],
     // Who set abilities or maximum hit points by hand. The reason shows to the player and staff.
     c.manualFields.length > 0 ? statOverrides(c.id) : [],
@@ -98,8 +98,8 @@ export default async function CharacterPage({
     canPair ? minionChoices(c, { userId: viewer.userId, staff }) : null,
     books ? rulingsByKey(SPELL_BOOK_RULINGS) : [],
     sheetHistory(c.id),
-    // A character on Jay's or an admin's account is free for a player to take (owner-actions.ts).
-    isStaffAccount(c.ownerId),
+    // A character on Jay's account is free for a player to take (owner-actions.ts).
+    isGmAccount(c.ownerId),
     staff ? listPeople() : [],
   ]);
   const accounts = people
@@ -254,8 +254,8 @@ export default async function CharacterPage({
               staff={staff}
               showGrants={staff || isOwner}
               canSwitch={canPlay}
-              ownerIsStaff={ownerIsStaff}
-              canTake={can.takeCharacter(viewer, { ownerId: c.ownerId, ownerIsStaff })}
+              ownerIsGm={ownerIsGm}
+              canTake={can.takeCharacter(viewer, { ownerId: c.ownerId, ownerIsGm })}
             />
 
             {error && (
@@ -444,7 +444,7 @@ export default async function CharacterPage({
           {staff && (
             <TabPanel id="gm">
               {flags}
-              <GmToolsPanel c={c} canOverride={canOverride} ownerIsStaff={ownerIsStaff} accounts={accounts} />
+              <GmToolsPanel c={c} canOverride={canOverride} ownerIsGm={ownerIsGm} accounts={accounts} />
             </TabPanel>
           )}
         </main>

@@ -79,7 +79,7 @@ export function SheetHeader({
   staff,
   showGrants,
   canSwitch,
-  ownerIsStaff,
+  ownerIsGm,
   canTake,
 }: {
   c: CharacterSheet;
@@ -92,8 +92,8 @@ export function SheetHeader({
   showGrants: boolean;
   /** An elf may switch class now: the player once approved, Jay and admins once submitted (WW p. 10). */
   canSwitch: boolean;
-  /** The character is on Jay's or an admin's account, so any player may take it (owner-actions.ts). */
-  ownerIsStaff: boolean;
+  /** The character is on Jay's (the GM's) account, so any player may take it (owner-actions.ts). */
+  ownerIsGm: boolean;
   /** The viewer is a player who may take it now. */
   canTake: boolean;
 }) {
@@ -132,7 +132,7 @@ export function SheetHeader({
             <Chip>{cap(c.status)}</Chip>
           )}
           {imported && <Chip tone="moon">From a sheet</Chip>}
-          {ownerIsStaff && <Chip tone="amber">Free to take</Chip>}
+          {ownerIsGm && <Chip tone="amber">Free to take</Chip>}
           {showGrants && c.grants.length > 0 && (
             <Chip tone="amber">
               {c.grants.length} re-roll{c.grants.length === 1 ? "" : "s"} waiting
