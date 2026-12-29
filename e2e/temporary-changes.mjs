@@ -71,14 +71,17 @@ const modBox = (page, name) => abilities(page).locator("li", { has: page.locator
 /** The sheet keeps its panels behind tabs (src/lib/sheet-tabs.ts); abilities and these changes are on the first, Play. */
 const openTab = (page, name) => page.getByRole("tab", { name }).click();
 
-/** Opens the form, picks the score, types the amount and cause, and presses Raise or Lower. */
-async function add(page, ability, amount, reason, button) {
-  const panel = panelOf(page);
-  if (await panel.getByRole("button", { name: "Add" }).isVisible()) await panel.getByRole("button", { name: "Add" }).click();
-  await panel.getByText(ability, { exact: true }).click();
-  await panel.getByLabel("How many points?").fill(String(amount));
-  await panel.getByLabel("What causes it?").fill(reason);
-  await panel.getByRole("button", { name: button }).click();
+/** The score editor a tile opens (ScoreEditor.tsx). */
+const editor = (page) => page.getByRole("dialog");
+/** Opens a score's tile, steps it by `amount` (negative lowers), types the cause and saves it for a time. */
+async function add(page, ability, amount, reason) {
+  await abilities(page).getByRole("button", { name: new RegExp(`^Change ${ability},`) }).click();
+  const box = editor(page);
+  const step = box.getByRole("button", { name: `${amount < 0 ? "Lower" : "Raise"} ${ability}` });
+  for (let i = 0; i < Math.abs(amount); i++) await step.click();
+  await box.getByLabel("What causes it?").fill(reason);
+  await box.getByRole("button", { name: "Save for a time" }).click();
+  await box.waitFor({ state: "detached" });
 }
 
 try {
@@ -88,17 +91,18 @@ try {
   const pat = await as("tok-pat");
   await pat.goto(`${BASE}/characters/${approved.id}`);
   const panel = panelOf(pat);
-  await panel.getByText("No scores changed for now.").waitFor();
+  // No changes in force: no panel, and the tiles say how to add one.
+  await abilities(pat).getByText("Tap a score to change it for a time or for good.").waitFor();
+  assert.equal(await panel.count(), 0);
 
-  // A Strength spell of 5 (WW p. 45): the button shows the score it leaves.
-  await panel.getByRole("button", { name: "Add" }).click();
-  await panel.getByText("Strength", { exact: true }).click();
-  await panel.getByLabel("How many points?").fill("5");
-  await panel.getByRole("button", { name: `Raise: ${str + 5} now` }).waitFor();
-  await panel.getByRole("button", { name: `Lower: ${str - 5} now` }).waitFor();
-  await panel.getByText("its bonuses and penalties follow the changed score", { exact: false }).waitFor();
-  await panel.getByLabel("What causes it?").fill("Strength spell, 8 game hours");
-  await panel.getByRole("button", { name: /^Raise/ }).click();
+  // A Strength spell of 5 (WW p. 45): the editor shows the score it leaves and what follows it.
+  await abilities(pat).getByRole("button", { name: `Change Strength, ${str}` }).click();
+  const box = editor(pat);
+  for (let i = 0; i < 5; i++) await box.getByRole("button", { name: "Raise Strength" }).click();
+  await box.getByText(`${str} → ${str + 5} now`).waitFor();
+  if (mod(str + 5) !== mod(str)) await box.getByText("Melee to hit and damage on the weapon table follow it (WW p. 5).").waitFor();
+  await box.getByLabel("What causes it?").fill("Strength spell, 8 game hours");
+  await box.getByRole("button", { name: "Save for a time" }).click();
   await panel.getByText("Strength spell, 8 game hours").waitFor();
   await abilities(pat).getByText(`Strength ${str}, +5 for a time: ${str + 5} now`, { exact: true }).waitFor();
   assert.deepEqual(await open(approved.id), [{ ability: "str", amount: 5, reason: "Strength spell, 8 game hours", added_by: "u-pat" }]);
@@ -111,14 +115,14 @@ try {
   assert.equal(await audits(approved.id, "character.temporary_added"), auditBase.added + 1);
 
   // A second change past 18 stops at 18 (Jay's ruling ability-range).
-  await add(pat, "Strength", 18 - str, "Potion of giant strength", `Raise: 18 now`);
+  await add(pat, "Strength", 18 - str, "Potion of giant strength");
   await panel.getByText("Potion of giant strength").waitFor();
   await abilities(pat).getByText(`Strength ${str}, +${18 - str + 5} for a time: 18 now (kept within 3 to 18, Jay's ruling)`, { exact: true }).waitFor();
   assert.equal(await modBox(pat, "Strength").textContent(), "+2");
 
   // A change and energy drain on the same score: the change, then the drained points.
   await sql`update characters set con_drained = 3 where id = ${approved.id}`;
-  await add(pat, "Constitution", 2, "Methuselah's Curse", /^Lower/);
+  await add(pat, "Constitution", -2, "Methuselah's Curse");
   await abilities(pat).getByText(`Constitution ${con}, −2 for a time, 3 drained: ${con - 5} now (WW p. 56)`, { exact: true }).waitFor();
   // The energy drain panel shows the same score now.
   const drainPanel = pat.locator("section", { has: pat.getByRole("heading", { name: "Energy drain" }) });
@@ -126,7 +130,7 @@ try {
   await shot(pat, "temporary-changes");
 
   // Constitution raised to 15: survive adversity and the next hit die follow it, drain doesn't.
-  await add(pat, "Constitution", 17 - con, "Potion of vitality", /^Raise/);
+  await add(pat, "Constitution", 17 - con, "Potion of vitality");
   await abilities(pat).getByText(`Constitution ${con}, +${15 - con} for a time, 3 drained: 12 now (WW p. 56)`, { exact: true }).waitFor();
   await abilities(pat).getByText("Survive adversity, Constitution 15: 100% chance").waitFor();
   assert.equal(await modBox(pat, "Constitution").textContent(), "+1");
@@ -161,22 +165,24 @@ try {
   await sam.goto(`${BASE}/characters/${approved.id}`);
   await panelOf(sam).getByText("Methuselah's Curse").waitFor();
   assert.equal(await panelOf(sam).getByRole("button").count(), 0);
+  assert.equal(await abilities(sam).getByRole("button").count(), 0);
 
-  // A player can't change scores on a character still waiting on Jay: no panel.
+  // A player can't change scores on a character still waiting on Jay: the tiles don't open.
   await pat.goto(`${BASE}/characters/${submitted.id}`);
   await abilities(pat).waitFor();
   assert.equal(await panelOf(pat).count(), 0);
+  assert.equal(await abilities(pat).getByRole("button").count(), 0);
 
   // Jay can, and it's audited.
   const jay = await as("tok-jay");
   await jay.goto(`${BASE}/characters/${submitted.id}`);
-  await add(jay, "Dexterity", 1, "Cursed ring", /^Lower/);
+  await add(jay, "Dexterity", -1, "Cursed ring");
   await abilities(jay).getByText(`Dexterity ${submitted.dex}, −1 for a time: ${submitted.dex - 1} now`, { exact: true }).waitFor();
   assert.deepEqual(await open(submitted.id), [{ ability: "dex", amount: -1, reason: "Cursed ring", added_by: "u-jay" }]);
   assert.equal(await audits(submitted.id, "character.temporary_added"), auditBase.jay + 1);
   await shot(jay, "temporary-changes-jay");
   await panelOf(jay).getByRole("button", { name: "End −1 Dexterity, Cursed ring" }).click();
-  await panelOf(jay).getByText("No scores changed for now.").waitFor();
+  await panelOf(jay).waitFor({ state: "detached" });
 
   // Changing scores for a time rolls nothing: the amount comes from the table.
   const [{ n: rollsAfter }] = await sql`select count(*)::int as n from rolls`;

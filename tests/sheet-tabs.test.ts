@@ -11,7 +11,6 @@ const facts = (extra: Partial<SheetTabFacts> = {}): SheetTabFacts => ({
   minions: false,
   gm: false,
   items: 13,
-  rolls: 1,
   flags: 0,
   ...extra,
 });
@@ -31,10 +30,11 @@ describe("sheet tabs", () => {
     expect(ids(facts({ levels: false, notes: false }))).toEqual(["play", "gear", "rolls"]);
   });
 
-  it("counts gear and rolls, and flags for Jay", () => {
+  it("counts gear, and flags for Jay", () => {
     const tabs = sheetTabs(facts({ gm: true, flags: 2 }));
     expect(tabs.find((t) => t.id === "gear")?.note).toBe("13");
-    expect(tabs.find((t) => t.id === "rolls")?.note).toBe("1");
+    expect(tabs.find((t) => t.id === "rolls")).toMatchObject({ label: "History" });
+    expect(tabs.find((t) => t.id === "rolls")?.note).toBeUndefined();
     expect(tabs.find((t) => t.id === "gm")).toMatchObject({ note: "2 flags", tone: "amber" });
     expect(sheetTabs(facts({ gm: true, flags: 1 })).find((t) => t.id === "gm")?.note).toBe("1 flag");
     expect(sheetTabs(facts({ gm: true })).find((t) => t.id === "gm")?.note).toBeUndefined();

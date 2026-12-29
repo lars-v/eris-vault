@@ -14,6 +14,7 @@ import {
   rollGrants,
   rolls,
   rulings,
+  sheetChanges,
   sheetUploads,
   storedSpellEvents,
   temporaryChanges,
@@ -25,6 +26,7 @@ import {
 import { parseAdminIds } from "@/lib/roles";
 import { cappedLevelFor, countedHpLevel, levelsToRoll } from "@/lib/rules/advancement";
 import { belowHenchmanLevel, initialLoyalty, wouldLoop, type MinionChoice } from "@/lib/rules/minions";
+import { HISTORY_SHOWN } from "@/lib/rules/history";
 import { amountsFor, scoreNow } from "@/lib/rules/temporary";
 
 /**
@@ -579,4 +581,36 @@ export async function statOverrides(characterId: string) {
       fields: Object.keys(fields),
     };
   });
+}
+
+/**
+ * The sheet's recent changes, newest first (src/lib/rules/history.ts): who
+ * made each, the change an undo takes back, and the undo that took one back.
+ */
+export async function sheetHistory(characterId: string) {
+  const undo = alias(sheetChanges, "undo");
+  const undoer = alias(users, "undoer");
+  const original = alias(sheetChanges, "original");
+  return db
+    .select({
+      id: sheetChanges.id,
+      kind: sheetChanges.kind,
+      detail: sheetChanges.detail,
+      userId: sheetChanges.userId,
+      userName: users.name,
+      createdAt: sheetChanges.createdAt,
+      undoes: sheetChanges.undoes,
+      originalKind: original.kind,
+      originalDetail: original.detail,
+      undoneBy: undo.id,
+      undoneByName: undoer.name,
+    })
+    .from(sheetChanges)
+    .leftJoin(users, eq(users.id, sheetChanges.userId))
+    .leftJoin(undo, eq(undo.undoes, sheetChanges.id))
+    .leftJoin(undoer, eq(undoer.id, undo.userId))
+    .leftJoin(original, eq(original.id, sheetChanges.undoes))
+    .where(eq(sheetChanges.characterId, characterId))
+    .orderBy(desc(sheetChanges.createdAt))
+    .limit(HISTORY_SHOWN);
 }

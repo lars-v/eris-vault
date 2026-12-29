@@ -318,3 +318,54 @@ export function mergeManual(existing: readonly string[], added: readonly ManualF
   const all = new Set<string>([...existing, ...added]);
   return MANUAL_FIELDS.filter((f) => all.has(f));
 }
+
+/* ---------- A score changed for good on the sheet ---------- */
+
+/** One class's maximum hit points before and after a score changes for good. */
+export type HpMaxChange = { classId: string; cls: CharacterClass; from: number; to: number };
+
+export type ScorePlan = {
+  /** Classes whose maximum hit points change in a Constitution recount. */
+  hpMax: HpMaxChange[];
+  /** Hit dice whose gain changes in that recount (hit_dice.id). */
+  dieGains: { id: string; gain: number }[];
+};
+
+/**
+ * One score changed for good from the sheet's score editor, by the player or
+ * by Jay (table decision permanent-scores, Lars, 28 Dec 2026: some changes
+ * last, and the player makes them, with a reason, audited). The score stays
+ * within 3 to 18 (Jay's ruling ability-range). A new Constitution modifier
+ * recounts maximum hit points for every level (Jay's ruling con-change-hp),
+ * as Set stats by hand does. Where they can't be recounted from the rolls
+ * (an imported sheet, or a hand-set maximum), only Jay can change
+ * Constitution, through Set stats by hand.
+ */
+export function planScoreChange(
+  ability: Ability,
+  score: number | null,
+  target: number,
+  classes: readonly OverrideClass[],
+): ScorePlan | string {
+  const name = ABILITY_NAMES[ability];
+  if (score === null) return `${name} isn't assigned yet.`;
+  if (!isWhole(target) || target < ABILITY_MIN || target > ABILITY_MAX) {
+    return `${name} stays between ${ABILITY_MIN} and ${ABILITY_MAX} (Jay's ruling).`;
+  }
+  if (target === score) return "Nothing changed.";
+  const plan: ScorePlan = { hpMax: [], dieGains: [] };
+  if (ability !== "con" || abilityModifier(score) === abilityModifier(target)) return plan;
+  for (const k of classes) {
+    if (k.hpMax === null) continue;
+    if (!k.hpDice) {
+      return "A new Constitution modifier recounts maximum hit points for every level (Jay's ruling), and this character's can't be recounted from the rolls. Ask Jay to change Constitution with Set stats by hand.";
+    }
+    const r = recountHp(k.hpDice, abilityModifier(target));
+    for (const g of r.gains) {
+      const before = k.hpDice.find((d) => d.id === g.id)!;
+      if (g.id !== null && g.gain !== before.gain) plan.dieGains.push({ id: g.id, gain: g.gain });
+    }
+    if (r.hpMax !== k.hpMax) plan.hpMax.push({ classId: k.id, cls: k.class, from: k.hpMax, to: r.hpMax });
+  }
+  return plan;
+}

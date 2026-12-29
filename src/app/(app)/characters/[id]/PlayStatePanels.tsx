@@ -2,11 +2,11 @@
 
 import { startTransition, useActionState, useOptimistic, useState, type FormEvent, type ReactNode } from "react";
 import { Panel } from "@/components/ui";
-import { ABILITIES, ABILITY_NAMES, formatModifier, type Ability } from "@/lib/rules/abilities";
+import { ABILITY_NAMES, formatModifier, type Ability } from "@/lib/rules/abilities";
 import { applyDrain, currentScore, DRAINABLE, DRAINERS, drainedOut, RECOVERY_PER_DAY, type DrainChange, type Drainable } from "@/lib/rules/energy-drain";
 import { applyHpChange, COIN_MAX, GP_MIN, HP_LIMIT, HP_MIN, hpCondition, type HpChange } from "@/lib/rules/overrides";
-import { amountsFor, scoreNow, TEMP_AMOUNT_MAX, TEMP_REASON_MAX } from "@/lib/rules/temporary";
-import { addTemporaryChange, changeDrain, changeHitPoints, endTemporaryChange, setCoins, type StatResult } from "../stat-actions";
+import { scoreNow } from "@/lib/rules/temporary";
+import { changeDrain, changeHitPoints, endTemporaryChange, setCoins, type StatResult } from "../stat-actions";
 import { vitalFigure, vitalLabel, vitalTile } from "./vital-styles";
 
 const idle: StatResult = { error: null, at: 0 };
@@ -572,58 +572,19 @@ export type TempRow = { id: string; ability: Ability; amount: number; reason: st
 
 /**
  * Scores changed for a time (src/lib/rules/temporary.ts): a Strength spell
- * (WW p. 45), a curse, a disease. The player adds and ends changes once Jay
- * approves the character; Jay and admins once it is submitted. The score
+ * (WW p. 45), a curse, a disease. The changes in force, each with End. They
+ * are added from the Abilities tiles (ScoreEditor.tsx): the player once Jay
+ * approves the character, Jay and admins once it is submitted. The score
  * itself stays as it is, and every change shows in Jay's log. Bonuses and
  * penalties follow the changed score (table decision temporary-scores).
  */
-export function TemporaryChangesPanel({
-  id,
-  scores,
-  drained,
-  changes,
-  canEdit,
-}: {
-  id: string;
-  scores: Record<Ability, number | null>;
-  drained: Record<Ability, number>;
-  changes: TempRow[];
-  canEdit: boolean;
-}) {
-  const [state, action, pending] = useActionState(addTemporaryChange, idle);
+export function TemporaryChangesPanel({ id, changes, canEdit }: { id: string; changes: TempRow[]; canEdit: boolean }) {
   const [endState, endAction, ending] = useActionState(endTemporaryChange, idle);
-  const [editing, setEditing] = useState(false);
-  const [ability, setAbility] = useState<Ability>("str");
-  const [amount, setAmount] = useState("");
-  const [reason, setReason] = useState("");
-  useCloseOnSuccess(state, () => {
-    setEditing(false);
-    setAmount("");
-    setReason("");
-  });
-
-  const score = scores[ability];
-  const typed = amount.trim() === "" ? NaN : Number(amount);
-  // The button shows the score the change would leave, as the server works it out.
-  const label = (mode: "raise" | "lower", word: string) => {
-    if (score === null || !Number.isInteger(typed) || typed < 1 || typed > TEMP_AMOUNT_MAX) return word;
-    const s = scoreNow(score, [...amountsFor(changes, ability), mode === "raise" ? typed : -typed], drained[ability]);
-    return `${word}: ${s.now} now`;
-  };
 
   return (
-    <Panel
-      title="Temporary changes"
-      aside={
-        canEdit && !editing ? (
-          <button type="button" onClick={() => setEditing(true)} className={editBtn}>
-            Add
-          </button>
-        ) : undefined
-      }
-    >
+    <Panel title="Temporary changes">
       {changes.length === 0 ? (
-        <p className="text-sm text-muted">No scores changed for now.</p>
+        <p className="text-sm text-muted">No scores changed for now.{canEdit ? " Tap a score under Abilities to change one." : ""}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-rule">
           {changes.map((ch) => (
@@ -656,96 +617,6 @@ export function TemporaryChangesPanel({
         </ul>
       )}
       <Problem text={endState.error} />
-      {!editing && <Problem text={state.error} />}
-      {editing && (
-        <form
-          onSubmit={submitWith(action)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setEditing(false);
-          }}
-          className="flex flex-col gap-2 border-t border-rule pt-3"
-        >
-          <input type="hidden" name="id" value={id} />
-          <fieldset className="flex flex-col gap-1.5">
-            <legend className="text-[13px] text-muted">Which score?</legend>
-            <div className="grid grid-cols-2 gap-2">
-              {ABILITIES.map((a) => (
-                <label
-                  key={a}
-                  className={`flex min-h-11 cursor-pointer items-center justify-center rounded-xl border px-2 text-sm font-semibold has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-40 ${
-                    ability === a ? "border-lime text-lime" : "border-line-2 text-soft"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="ability"
-                    value={a}
-                    checked={ability === a}
-                    disabled={scores[a] === null}
-                    onChange={() => setAbility(a)}
-                    className="sr-only"
-                  />
-                  {ABILITY_NAMES[a]}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <label htmlFor={`temp-amount-${id}`} className="text-[13px] text-muted">
-            How many points?
-          </label>
-          <input
-            id={`temp-amount-${id}`}
-            name="amount"
-            type="number"
-            inputMode="numeric"
-            required
-            step={1}
-            min={1}
-            max={TEMP_AMOUNT_MAX}
-            autoFocus
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            className={inputCls}
-          />
-          <label htmlFor={`temp-reason-${id}`} className="text-[13px] text-muted">
-            What causes it?
-          </label>
-          <input
-            id={`temp-reason-${id}`}
-            name="reason"
-            required
-            maxLength={TEMP_REASON_MAX}
-            placeholder="Strength spell, 8 game hours"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            className={`${inputCls} font-sans text-sm`}
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="submit"
-              name="mode"
-              value="raise"
-              disabled={pending}
-              className="min-h-11 rounded-xl bg-lime px-1 text-sm font-semibold text-lime-ink hover:brightness-110 disabled:opacity-60"
-            >
-              {label("raise", "Raise")}
-            </button>
-            <button
-              type="submit"
-              name="mode"
-              value="lower"
-              disabled={pending}
-              className="min-h-11 rounded-xl border border-ember-edge px-1 text-sm font-semibold text-ember hover:bg-ember-wash disabled:opacity-60"
-            >
-              {label("lower", "Lower")}
-            </button>
-          </div>
-          <Problem text={state.error} />
-          <button type="button" onClick={() => setEditing(false)} className="self-start text-sm text-muted underline-offset-4 hover:underline">
-            Done
-          </button>
-        </form>
-      )}
       <p className="text-xs text-subtle">
         A change lasts until it is ended here. The score itself stays as it is, and the changed score stays between 3 and 18
         (Jay&apos;s ruling ability-range). Each change shows in Jay&apos;s log.

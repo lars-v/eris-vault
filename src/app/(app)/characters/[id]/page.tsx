@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
 import { Nav } from "@/components/Nav";
-import { getCharacter, minionChoices, rulingsByKey, sheetsForCharacter, statOverrides } from "@/lib/queries";
+import { getCharacter, minionChoices, rulingsByKey, sheetHistory, sheetsForCharacter, statOverrides } from "@/lib/queries";
 import { ABILITIES, abilityModifier } from "@/lib/rules/abilities";
 import { armorClass } from "@/lib/rules/armor";
 import { cappedLevelFor, CLASS_NAMES, countedHpLevel, levelsToRoll, maxLevel } from "@/lib/rules/advancement";
 import { CATALOG, catalogItem, classAllows, type Wielder } from "@/lib/rules/equipment";
+import { canUndo, describeChange, readDetail } from "@/lib/rules/history";
 import { overrideOpen, playStateOpen } from "@/lib/rules/overrides";
 import { nextSpellBook, spellBookState } from "@/lib/rules/spell-books";
 import { castsSpells } from "@/lib/rules/spells";
@@ -19,6 +20,7 @@ import { CombatPanel } from "./CombatPanel";
 import type { PriceRow } from "../PriceList";
 import { GearPanel, type GearItem } from "./GearPanel";
 import { GmToolsPanel } from "./GmToolsPanel";
+import { HistoryPanel, type HistoryRow } from "./HistoryPanel";
 import { LevelPanel } from "./LevelPanel";
 import { hasMinionPanel, MINION_RULINGS, MinionsPanel } from "./MinionsPanel";
 import { NotesPanel } from "./NotesPanel";
@@ -40,8 +42,8 @@ import { ArmorVital, MoveVital, SaveVital, XpVital } from "./Vitals";
  * which stay pinned to the top of the screen while the page scrolls. Under
  * them, one tab at a time (src/lib/sheet-tabs.ts):
  * Play (fighting, skills, abilities, race), Spells, Gear and coins, Levels,
- * Notes (with minions and the uploaded sheet), Rolls, and GM for Jay and
- * admins. On a phone the tabs are a bar at the bottom of the screen.
+ * Notes (with minions and the uploaded sheet), History (the changes, each
+ * with Undo, then the rolls), and GM for Jay and admins. On a phone the tabs are a bar at the bottom of the screen.
  */
 export default async function CharacterPage({
   params,
@@ -77,7 +79,7 @@ export default async function CharacterPage({
 
   // Scores changed for a time (src/lib/rules/temporary.ts): tracked like energy drain.
   const inPlay = c.status === "submitted" || c.status === "approved";
-  const showTemp = inPlay && (canPlay || c.tempChanges.length > 0);
+  const showTemp = inPlay && c.tempChanges.length > 0;
 
   // Spellbooks and prayer scrolls for each level of spells (WW p. 25, Jay's ruling spell-book-costs).
   const casterClass = active && lvl && castsSpells(active.class) ? active.class : null;
@@ -87,7 +89,7 @@ export default async function CharacterPage({
 
   // Minions (WW pp. 12-15): a player pairs their own characters, Jay and admins any two (can.assignMinion).
   const canPair = staff || isOwner;
-  const [sheets, overrides, staffRulings, elfRulings, choices, bookRulings] = await Promise.all([
+  const [sheets, overrides, staffRulings, elfRulings, choices, bookRulings, history] = await Promise.all([
     staff || isOwner ? sheetsForCharacter(c.id) : [],
     // Who set abilities or maximum hit points by hand. The reason shows to the player and staff.
     c.manualFields.length > 0 ? statOverrides(c.id) : [],
@@ -95,7 +97,25 @@ export default async function CharacterPage({
     c.race === "elf" ? rulingsByKey(ELF_RULINGS) : [],
     canPair ? minionChoices(c, { userId: viewer.userId, staff }) : null,
     books ? rulingsByKey(SPELL_BOOK_RULINGS) : [],
+    sheetHistory(c.id),
   ]);
+  // The sheet's changes, each with Undo for whoever made it and for Jay (src/lib/rules/history.ts).
+  const canChange = can.editPlayState(viewer, c) || can.editGear(viewer, c);
+  const historyRows: HistoryRow[] = history.map((h) => {
+    const own = describeChange(readDetail(h.kind, h.detail));
+    const first = h.originalKind && h.originalDetail ? describeChange(readDetail(h.originalKind, h.originalDetail)) : null;
+    return {
+      id: h.id,
+      what: h.undoes ? `Undid: ${first?.what ?? own.what}` : own.what,
+      values: own.values,
+      by: h.userName,
+      at: h.createdAt.toISOString(),
+      isUndo: h.undoes !== null,
+      undone: h.undoneBy !== null,
+      undoneBy: h.undoneByName,
+      canUndo: canChange && canUndo(h, { userId: viewer.userId, staff }),
+    };
+  });
   const showMinions = hasMinionPanel(c, choices);
   const minionRulings = showMinions ? await rulingsByKey(MINION_RULINGS) : [];
   // An elf keeps hit points per class (WW p. 10): the panel shows the class played, and the other's below.
@@ -209,7 +229,6 @@ export default async function CharacterPage({
     minions: showMinions,
     gm: staff,
     items: c.items.length,
-    rolls: c.rolls.length,
     flags: c.importFlags.length,
   });
 
@@ -295,7 +314,7 @@ export default async function CharacterPage({
                 </div>
               )}
               <div className={active ? "flex min-w-0 flex-col gap-5" : "grid items-start gap-5 md:grid-cols-2"}>
-                <AbilitiesPanel c={c} handSet={handSetNote(ABILITIES)} />
+                <AbilitiesPanel c={c} handSet={handSetNote(ABILITIES.filter((a) => c.manualFields.includes(a)))} canEdit={canPlay} />
                 {inPlay && (canPlay || c.strDrained > 0 || c.conDrained > 0) && (
                   <EnergyDrainPanel
                     id={c.id}
@@ -308,8 +327,6 @@ export default async function CharacterPage({
                 {showTemp && (
                   <TemporaryChangesPanel
                     id={c.id}
-                    scores={{ str: c.str, int: c.int, wis: c.wis, dex: c.dex, con: c.con, cha: c.cha }}
-                    drained={{ str: c.strDrained, int: 0, wis: 0, dex: 0, con: c.conDrained, cha: 0 }}
                     changes={c.tempChanges.map((t) => ({
                       id: t.id,
                       ability: t.ability,
@@ -411,6 +428,7 @@ export default async function CharacterPage({
           </TabPanel>
 
           <TabPanel id="rolls">
+            <HistoryPanel id={c.id} rows={historyRows} />
             <RollsPanel c={c} imported={imported} />
           </TabPanel>
 

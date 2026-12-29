@@ -37,12 +37,11 @@ export type SheetTabFacts = {
   /** Jay and admins. */
   gm: boolean;
   items: number;
-  rolls: number;
   /** Import flags waiting for Jay. Counted on the GM tab. */
   flags: number;
 };
 
-/** The tabs this sheet has, in order. Play, gear and rolls are always there. */
+/** The tabs this sheet has, in order. Play, gear and history are always there. */
 export function sheetTabs(f: SheetTabFacts): SheetTab[] {
   const tabs: (SheetTab | false)[] = [
     { id: "play", label: "Play", short: "Play" },
@@ -57,7 +56,8 @@ export function sheetTabs(f: SheetTabFacts): SheetTab[] {
     { id: "gear", label: "Gear and coins", short: "Gear", note: String(f.items) },
     f.levels && { id: "levels", label: "Levels", short: "Levels", ...(f.levelUp ? { note: "Level up", tone: "amber" as const } : {}) },
     f.notes && { id: "notes", label: f.minions ? "Notes and minions" : "Notes", short: "Notes" },
-    { id: "rolls", label: "Rolls", short: "Rolls", note: String(f.rolls) },
+    // The sheet's changes, each with Undo, then the dice rolls. The id stays "rolls" so old links still open it.
+    { id: "rolls", label: "History", short: "History" },
     f.gm && {
       id: "gm",
       label: "GM",

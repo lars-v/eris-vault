@@ -324,6 +324,40 @@ export const temporaryChanges = pgTable(
 );
 
 /**
+ * The sheet's change history: each change made in play (hit points, coins,
+ * XP, energy drain, scores for a time or for good, supplies used), with what
+ * it needs to be undone (src/lib/rules/history.ts). Insert-only, enforced by
+ * a trigger. An undo is a new row whose `undoes` names the change it reverses;
+ * the unique index lets a change be undone once.
+ */
+export type SheetChangeKind = "hp" | "coins" | "xp" | "drain" | "temp_added" | "temp_ended" | "score" | "supply";
+
+export const sheetChanges = pgTable(
+  "sheet_changes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    kind: text("kind").$type<SheetChangeKind>().notNull(),
+    detail: jsonb("detail").$type<Record<string, unknown>>().notNull(),
+    undoes: uuid("undoes").references((): AnyPgColumn => sheetChanges.id),
+    createdAt: timestamp("created_at", { mode: "date" }).notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    index("sheet_changes_character").on(t.characterId, t.createdAt),
+    uniqueIndex("sheet_changes_undone_once").on(t.undoes),
+    check(
+      "sheet_changes_kind_check",
+      sql`${t.kind} in ('hp', 'coins', 'xp', 'drain', 'temp_added', 'temp_ended', 'score', 'supply')`,
+    ),
+  ],
+);
+
+/**
  * The hit points added for one new level of one class: a rolled hit die
  * (WW p. 6), or from 10th level a fixed amount with no roll (WW pp. 7-9), so
  * `roll_id` is null then. `gain` is what it added to maximum hit points; at

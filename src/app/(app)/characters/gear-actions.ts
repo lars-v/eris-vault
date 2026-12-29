@@ -6,10 +6,11 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { characters, inventory, storedSpellEvents } from "@/db/schema";
 import { writeAudit } from "@/lib/audit";
+import { recordChange } from "@/lib/history";
 import { can } from "@/lib/roles";
 import { checkAddCatalogMany, checkCustomItem, checkQuantity, ITEM_MAX_QUANTITY, kindFor } from "@/lib/rules/equipment";
 import { lostWithItem, LOST_WITH_ITEM_NOTE, slotStates } from "@/lib/rules/staff";
-import { afterUse, countFor, piecesLeft, supplyOf, type Count } from "@/lib/rules/supplies";
+import { afterUse, countFor, piecesLeft, supplyOf, type Count, type Supply } from "@/lib/rules/supplies";
 import { requireUser, type CurrentUser } from "@/lib/session";
 
 /**
@@ -222,14 +223,28 @@ async function setItemQuantityImpl(formData: FormData) {
   done(id);
 }
 
-/** Writes a supply's new count, or removes the item when the last piece is gone. */
-async function applyCount(tx: Tx, viewer: CurrentUser, id: string, item: Item, count: Count) {
+/**
+ * Writes a supply's new count, or removes the item when the last piece is
+ * gone, and puts the change on the sheet's history so it can be undone
+ * (src/lib/rules/history.ts). A removed item keeps its row there to come back.
+ */
+async function applyCount(tx: Tx, viewer: CurrentUser, id: string, item: Item, supply: Supply, count: Count) {
+  const from = { quantity: item.quantity, used: item.used, left: piecesLeft(item, supply) };
   if ("remove" in count) {
     await voidSpellsStoredIn(tx, viewer, id, item.id);
     await tx.delete(inventory).where(eq(inventory.id, item.id));
+    await recordChange(tx, viewer.userId, id, { kind: "supply", itemId: item.id, name: item.name, from, to: null, row: { ...item } });
     return { before: snapshot(item), after: null };
   }
   await tx.update(inventory).set(count).where(eq(inventory.id, item.id));
+  await recordChange(tx, viewer.userId, id, {
+    kind: "supply",
+    itemId: item.id,
+    name: item.name,
+    from,
+    to: { ...count, left: piecesLeft(count, supply) },
+    row: null,
+  });
   return { before: snapshot(item), after: snapshot({ ...item, ...count }) };
 }
 
@@ -251,7 +266,7 @@ async function useItemImpl(formData: FormData) {
     if (!supply) throw new Error("That item isn't marked as used up in play.");
     const count = afterUse(item, supply, signed);
     if (typeof count === "string") throw new Error(count);
-    return applyCount(tx, viewer, id, item, count);
+    return applyCount(tx, viewer, id, item, supply, count);
   });
   await audit(viewer, "gear.used", id, result.before, result.after);
   done(id);
@@ -270,7 +285,7 @@ async function setItemLeftImpl(formData: FormData) {
     if (left === piecesLeft(item, supply)) return null;
     const count = countFor(supply, left);
     if (typeof count === "string") throw new Error(count);
-    return applyCount(tx, viewer, id, item, count);
+    return applyCount(tx, viewer, id, item, supply, count);
   });
   if (result) await audit(viewer, "gear.used", id, result.before, result.after);
   done(id);

@@ -6,7 +6,7 @@ import { rollDarkSightOnSheet } from "../actions";
 import { SubmitButton } from "./build/forms";
 import { Panel } from "@/components/ui";
 import type { getCharacter, sheetsForCharacter } from "@/lib/queries";
-import { ABILITIES, ABILITY_NAMES, ABILITY_SOURCE, abilityModifier, canReadAndWrite, formatModifier, surviveAdversity } from "@/lib/rules/abilities";
+import { ABILITIES, ABILITY_NAMES, ABILITY_SOURCE, canReadAndWrite, formatModifier, surviveAdversity } from "@/lib/rules/abilities";
 import { ADVANCEMENT_SOURCE, cappedLevelFor, CLASS_NAMES } from "@/lib/rules/advancement";
 import { armorClassWorking, ARMOR_CLASS_SOURCE, type ArmorClass } from "@/lib/rules/armor";
 import { bandFor, carriedUnits, ENCUMBRANCE_SOURCE, unknownUnitItems } from "@/lib/rules/encumbrance";
@@ -14,6 +14,7 @@ import { isDrainable, type Drainable } from "@/lib/rules/energy-drain";
 import { raceFeatures, RACE_SOURCE } from "@/lib/rules/race";
 import { againstText, CLASS_SAVE_BONUSES, overlappingForms, RACE_SAVE_BONUSES, saveBonusesFor, totalAgainst } from "@/lib/rules/saves";
 import { amountsFor, bonusScores, scoreNow, type ScoreNow } from "@/lib/rules/temporary";
+import { AbilityTiles, type AbilityTile } from "./ScoreEditor";
 
 /** Points drained from Strength or Constitution (WW p. 56). */
 const drainedOf = (c: { strDrained: number; conDrained: number }, a: Drainable) => (a === "str" ? c.strDrained : c.conDrained);
@@ -38,54 +39,28 @@ const divider = "divide-y divide-rule";
 /**
  * The six scores and their modifiers (WW p. 5). A score changed for a time
  * shows its modifier, reading and writing, and survive adversity from the
- * changed score (table decision temporary-scores).
+ * changed score (table decision temporary-scores). When `canEdit`, a tile
+ * opens the score editor (ScoreEditor.tsx).
  */
-export function AbilitiesPanel({ c, handSet }: { c: CharacterSheet; handSet: ReactNode }) {
+export function AbilitiesPanel({ c, handSet, canEdit }: { c: CharacterSheet; handSet: ReactNode; canEdit: boolean }) {
   const b = bonusScores(c, c.tempChanges);
   const rows = ABILITIES.map((a) => {
     const score = c[a];
     const amounts = amountsFor(c.tempChanges, a);
     const now = score === null ? null : scoreNow(score, amounts, isDrainable(a) ? drainedOf(c, a) : 0);
-    // The bonus follows a score changed for a time, not points drained (see nowText).
-    return { a, score, now, mod: now === null ? null : abilityModifier(now.changed), changed: amounts.length > 0 };
+    return { a, score, now, changed: amounts.length > 0 };
   });
+  const tiles: AbilityTile[] = ABILITIES.map((a) => ({
+    a,
+    score: c[a],
+    amounts: amountsFor(c.tempChanges, a),
+    drained: isDrainable(a) ? drainedOf(c, a) : 0,
+    handSet: c.manualFields.includes(a),
+  }));
   return (
     <Panel title="Abilities" aside={ABILITY_SOURCE}>
       {/* Six tiles, three across: the score, its bonus or penalty, and a mark when it was set by hand or isn't what it was. */}
-      <ul className="grid grid-cols-3 gap-2">
-        {rows.map(({ a, score, now, mod, changed }) => (
-          <li
-            key={a}
-            className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-center ${
-              score === null ? "border border-dashed border-line text-subtle" : "bg-surface-2"
-            }`}
-          >
-            <abbr title={ABILITY_NAMES[a]} className="text-[11px] font-semibold tracking-[0.14em] text-muted uppercase no-underline">
-              {a}
-            </abbr>
-            <span className="font-mono text-2xl leading-7">{score ?? "–"}</span>
-            {score === null || now === null || mod === null ? (
-              <span className="text-[11px]">Not assigned yet</span>
-            ) : (
-              <>
-                <span
-                  className={`min-w-9 rounded-md px-1.5 py-0.5 font-mono text-sm ${
-                    mod > 0 ? "bg-lime-wash text-lime" : mod < 0 ? "bg-ember-wash text-ember" : "text-muted"
-                  }`}
-                >
-                  {formatModifier(mod)}
-                </span>
-                {c.manualFields.includes(a) && <span className="text-[11px] text-amber">Set by hand</span>}
-                {(changed || now.drained > 0) && (
-                  <span className={`text-[11px] ${now.now < score ? "text-ember" : now.now > score ? "text-lime" : "text-muted"}`}>
-                    {now.now} now
-                  </span>
-                )}
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
+      <AbilityTiles id={c.id} tiles={tiles} classes={c.classes.map((k) => k.class)} canEdit={canEdit} />
       {/* How a score came to differ, in words: a tile has no room for them. */}
       {rows.map(({ a, score, now, changed }) =>
         score !== null && now !== null && (changed || now.drained > 0) ? (
